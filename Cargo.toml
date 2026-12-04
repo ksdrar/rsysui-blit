@@ -1,0 +1,10 @@
+[workspace]
+resolver = "3"
+members = ["sysui"]
+
+[workspace.dependencies]
+blit-ui = { path = "../blit/blit" }
+blit-gui = { path = "../blit/gui" }
+blit-widget = { path = "../blit/widget" }
+blit-desktop = { path = "../blit/desktop", features = ["layer-shell"] }
+blit-text-parley = { path = "../blit/gui/text-parley" }

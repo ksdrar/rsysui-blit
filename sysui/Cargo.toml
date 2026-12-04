@@ -1,0 +1,14 @@
+[package]
+name = "sysui"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+blit-ui = { workspace = true }
+blit-gui = { workspace = true }
+blit-widget = { workspace = true }
+blit-desktop = { workspace = true }
+blit-text-parley = { workspace = true }
+regex = "1.13.2"
+nestify = "0.3.3"
+yaml-rust2 = "0.13.2"

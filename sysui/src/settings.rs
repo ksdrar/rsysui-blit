@@ -38,44 +38,38 @@ impl Default for Colors {
     }
 }
 
-trait FromHex {
-    fn from_hex(hex: &str) -> Self;
-}
-
-impl FromHex for Color {
-    fn from_hex(hex: &str) -> Self {
-        let hex = hex.trim_matches('#');
-        let r = u8::from_str_radix(&hex[..2], 16).unwrap_or(0);
-        let g = u8::from_str_radix(&hex[2..4], 16).unwrap_or(0);
-        let b = u8::from_str_radix(&hex[4..6], 16).unwrap_or(0);
-        Color::rgb(r, g, b)
-    }
-}
-
 pub fn get_colors(doc: &yaml_rust2::Yaml, colors: &mut Colors) {
     if let Some(accent) = doc["colors"]["accent"].as_str() {
-        colors.accent = Color::from_hex(accent);
+        colors.accent =
+            Color::from_hex_str(accent).expect("colors.accent must be format a hex color");
     }
     if let Some(foreground) = doc["colors"]["foreground"].as_str() {
-        colors.foreground = Color::from_hex(foreground);
+        colors.foreground =
+            Color::from_hex_str(foreground).expect("colors.foreground must be format a hex color");
     }
     if let Some(background) = doc["colors"]["background"].as_str() {
-        colors.background = Color::from_hex(background);
+        colors.background =
+            Color::from_hex_str(background).expect("colors.background must be format a hex color");
     }
     if let Some(primary_container) = doc["colors"]["primary_container"].as_str() {
-        colors.primary_container = Color::from_hex(primary_container);
+        colors.primary_container = Color::from_hex_str(primary_container)
+            .expect("colors.primary_container must be format a hex color");
     }
     if let Some(on_primary_container) = doc["colors"]["on_primary_container"].as_str() {
-        colors.on_primary_container = Color::from_hex(on_primary_container);
+        colors.on_primary_container = Color::from_hex_str(on_primary_container)
+            .expect("colors.on_primary_container must be format a hex color");
     }
     if let Some(outline) = doc["colors"]["outline"].as_str() {
-        colors.outline = Color::from_hex(outline);
+        colors.outline =
+            Color::from_hex_str(outline).expect("colors.outline must be format a hex color");
     }
     if let Some(error_container) = doc["colors"]["error_container"].as_str() {
-        colors.error_container = Color::from_hex(error_container);
+        colors.error_container = Color::from_hex_str(error_container)
+            .expect("colors.error_container must be format a hex color");
     }
     if let Some(on_error_container) = doc["colors"]["on_error_container"].as_str() {
-        colors.on_error_container = Color::from_hex(on_error_container);
+        colors.on_error_container = Color::from_hex_str(on_error_container)
+            .expect("colors.on_error_container must be format a hex color");
     }
 }
 

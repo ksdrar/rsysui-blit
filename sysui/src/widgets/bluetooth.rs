@@ -52,12 +52,7 @@ impl Widget<Context> for &mut BluetoothWidget {
                         .style(TextStyle::new().color(if state.bluetooth.active {
                             SETTINGS.colors.on_primary_container
                         } else {
-                            Color::rgba(
-                                SETTINGS.colors.on_primary_container.red,
-                                SETTINGS.colors.on_primary_container.green,
-                                SETTINGS.colors.on_primary_container.blue,
-                                97,
-                            )
+                            SETTINGS.colors.on_primary_container.with_alpha(97)
                         }))
                         .options(
                             TextOptions::new()

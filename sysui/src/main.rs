@@ -1,9 +1,9 @@
-use blit::{Constraints, Corners, Sides};
+use blit::{Corners, Sides};
 use blit_desktop::{
     Application, DesktopContext,
     layer::{
-        Anchor as LayerAnchor, KeyboardInteractivity, Layer, LayerConfig, LayerMultiConfig,
-        LayerWindow, Margin, OutputSelector,
+        Anchor as LayerAnchor, KeyboardInteractivity, Layer, LayerMultiConfig, LayerWindow, Margin,
+        OutputSelector,
     },
     wgpu::{self, AlphaPreference},
 };

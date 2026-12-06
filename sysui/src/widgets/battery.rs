@@ -4,7 +4,6 @@ use blit::{
 };
 use blit_desktop::wgpu::Backend;
 use blit_gui::{
-    color::Color,
     rectangle::Rectangle,
     style::{BorderRadius, Fill},
     text::{Text, TextOptions, TextStyle},

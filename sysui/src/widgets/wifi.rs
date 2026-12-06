@@ -1,5 +1,5 @@
 use blit::{
-    Point, Ui, Widget,
+    Ui, Widget,
     state::{self},
 };
 use blit_desktop::wgpu::Backend;
@@ -7,15 +7,14 @@ use blit_gui::{
     color::Color,
     rectangle::Rectangle,
     style::Fill,
-    text::{Text, TextOptions, TextOverflow, TextStyle},
+    text::{Text, TextOptions, TextStyle},
 };
 use blit_widget::layout::flex;
 
 use crate::{
     cmd,
     settings::SETTINGS,
-    state::{BluetoothState, STATE, WifiState},
-    widgets,
+    state::{STATE, WifiState},
 };
 
 type Context = blit_desktop::DesktopContext<Backend>;
@@ -53,12 +52,7 @@ impl Widget<Context> for &mut WifiWidget {
                         .style(TextStyle::new().color(if state.wifi.active {
                             SETTINGS.colors.on_primary_container
                         } else {
-                            Color::rgba(
-                                SETTINGS.colors.on_primary_container.red,
-                                SETTINGS.colors.on_primary_container.green,
-                                SETTINGS.colors.on_primary_container.blue,
-                                97,
-                            )
+                            SETTINGS.colors.on_primary_container.with_alpha(97)
                         }))
                         .options(
                             TextOptions::new()

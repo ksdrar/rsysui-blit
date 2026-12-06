@@ -50,12 +50,7 @@ impl Widget<Context> for &mut VolumeWidget {
                 container.child().item(flex::item().width(32.)).insert(
                     Text::new(&state.volume.label)
                         .style(TextStyle::new().color(if state.volume.muted {
-                            Color::rgba(
-                                SETTINGS.colors.on_primary_container.red,
-                                SETTINGS.colors.on_primary_container.green,
-                                SETTINGS.colors.on_primary_container.blue,
-                                97,
-                            )
+                            SETTINGS.colors.on_primary_container.with_alpha(97)
                         } else {
                             SETTINGS.colors.on_primary_container
                         }))

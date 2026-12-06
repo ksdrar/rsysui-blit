@@ -4,7 +4,6 @@ use blit::{
 };
 use blit_desktop::wgpu::Backend;
 use blit_gui::{
-    color::Color,
     rectangle::Rectangle,
     style::{BorderRadius, Fill},
     text::{Text, TextOptions, TextStyle},
@@ -12,10 +11,7 @@ use blit_gui::{
 use blit_widget::layout::flex;
 use chrono::Timelike;
 
-use crate::{
-    settings::{BatterySettings, SETTINGS},
-    state::{BatteryState, STATE},
-};
+use crate::{settings::SETTINGS, state::STATE};
 
 type Context = blit_desktop::DesktopContext<Backend>;
 

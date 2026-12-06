@@ -1,7 +1,7 @@
-use std::{io::BufRead, time::Duration};
+use std::{io::BufRead, process::Stdio};
 
 use blit::{
-    Constraints, Corners, Sides, Size, Ui, Widget,
+    Corners, Sides, Ui, Widget,
     state::{self},
 };
 use blit_desktop::wgpu::Backend;
@@ -13,7 +13,7 @@ use blit_gui::{
 };
 use blit_widget::{
     interact,
-    layout::{Align, Justify, Sizing, flex},
+    layout::{Align, Justify, flex},
 };
 
 use crate::{
@@ -43,11 +43,20 @@ impl Widget<Context> for &mut WorkspacesWidget {
             let mut clicked = false;
             let items = ui.scope();
 
-            for (index, _) in state.workspaces.workspaces.iter().enumerate() {
+            for (index, workspace) in state.workspaces.workspaces.iter().enumerate() {
                 let item = ui.resolve(items, index);
                 let press = ui.node(item).interact(interact::press());
                 if press.clicked {
                     clicked = true;
+
+                    _ = cmd!(
+                        "hyprctl",
+                        "dispatch",
+                        &format!("hl.dsp.focus({{ workspace = {} }})", workspace.id)
+                    )
+                    .stdout(Stdio::null())
+                    .stderr(Stdio::null())
+                    .spawn();
                 }
             }
 
@@ -56,15 +65,7 @@ impl Widget<Context> for &mut WorkspacesWidget {
                 group
                     .child_in(items, index)
                     .item(flex::item().height(32.))
-                    .build(|mut ui: blit::Ui<'_, Context>| {
-                        let press = ui.interact(interact::press());
-
-                        let stops = if press.hovered {
-                            Color::rgb(0, 255, 0)
-                        } else {
-                            Color::rgb(0, 0, 255)
-                        };
-
+                    .build(|ui: blit::Ui<'_, Context>| {
                         let mut button =
                             ui.layout(flex::row().align(Align::Center).justify(Justify::Center));
 
@@ -89,7 +90,13 @@ impl Widget<Context> for &mut WorkspacesWidget {
                                         container.insert(
                                             Rectangle::new()
                                                 .background(Fill::Solid(
-                                                    if workspace.id == state.workspaces.active {
+                                                    if !workspace.urgent.is_empty() {
+                                                        Color::from_hex_str("#f8b643").unwrap_or(
+                                                            SETTINGS.colors.error_container,
+                                                        )
+                                                    } else if workspace.id
+                                                        == state.workspaces.active
+                                                    {
                                                         SETTINGS.colors.on_primary_container
                                                     } else {
                                                         Color::TRANSPARENT
@@ -101,7 +108,11 @@ impl Widget<Context> for &mut WorkspacesWidget {
                                         container.child().item(flex::item()).insert(
                                             Text::new(&workspace.id.to_string()).style(
                                                 TextStyle::new().color(
-                                                    if workspace.id == state.workspaces.active {
+                                                    if !workspace.urgent.is_empty() {
+                                                        Color::BLACK
+                                                    } else if workspace.id
+                                                        == state.workspaces.active
+                                                    {
                                                         SETTINGS.colors.primary_container
                                                     } else {
                                                         SETTINGS.colors.on_primary_container

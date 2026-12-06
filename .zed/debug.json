@@ -1,0 +1,11 @@
+[
+	{
+		"label": "Debug sysui",
+		"adapter": "CodeLLDB",
+		"build": {
+			"command": "cargo",
+			"args": ["build", "-p", "sysui"]
+		},
+		"sourceLanguages": ["rust"]
+	}
+]

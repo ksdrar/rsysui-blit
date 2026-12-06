@@ -12,3 +12,4 @@ blit-text-parley = { workspace = true }
 regex = "1.13.2"
 nestify = "0.3.3"
 yaml-rust2 = "0.13.2"
+chrono = "0.4.45"

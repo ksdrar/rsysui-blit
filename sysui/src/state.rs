@@ -14,7 +14,20 @@ nestify::nest! {
         pub battery: pub struct BatteryState {
             pub label: String,
             pub low: bool
-        }
+        },
+        pub time: String,
+        pub bluetooth: pub struct BluetoothState {
+            pub label: &'static str,
+            pub active: bool
+        },
+        pub wifi: pub struct WifiState {
+            pub label: &'static str,
+            pub active: bool
+        },
+        pub volume: pub struct VolumeState {
+            pub label: &'static str,
+            pub muted: bool
+        },
     }
 }
 
@@ -28,6 +41,19 @@ pub static STATE: std::sync::LazyLock<std::sync::Arc<std::sync::Mutex<State>>> =
             battery: BatteryState {
                 label: String::new(),
                 low: false,
+            },
+            time: String::new(),
+            bluetooth: BluetoothState {
+                label: "",
+                active: false,
+            },
+            wifi: WifiState {
+                label: "",
+                active: false,
+            },
+            volume: VolumeState {
+                label: "",
+                muted: false,
             },
         }))
     });

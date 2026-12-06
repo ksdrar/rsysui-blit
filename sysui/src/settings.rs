@@ -1,3 +1,4 @@
+use blit_gui::color::Color;
 use yaml_rust2::Yaml;
 
 pub fn get_settings_doc() -> Option<Yaml> {
@@ -12,82 +13,69 @@ pub fn get_settings_doc() -> Option<Yaml> {
 
 #[derive(Debug)]
 pub struct Colors {
-    pub accent: String,
-    pub foreground: String,
-    pub background: String,
-    pub primary_container: String,
-    pub on_primary_container: String,
-    pub outline: String,
-    pub error_container: String,
-    pub on_error_container: String,
+    pub accent: Color,
+    pub foreground: Color,
+    pub background: Color,
+    pub primary_container: Color,
+    pub on_primary_container: Color,
+    pub outline: Color,
+    pub error_container: Color,
+    pub on_error_container: Color,
 }
 
 impl Default for Colors {
     fn default() -> Self {
         Self {
-            accent: "blue".into(),
-            foreground: "white".into(),
-            background: "black".into(),
-            primary_container: "black".into(),
-            on_primary_container: "white".into(),
-            outline: "gray".into(),
-            error_container: "red".into(),
-            on_error_container: "black".into(),
+            accent: Color::rgb(0, 0, 255),
+            foreground: Color::rgb(255, 255, 255),
+            background: Color::rgb(0, 0, 0),
+            primary_container: Color::rgb(0, 0, 0),
+            on_primary_container: Color::rgb(255, 255, 255),
+            outline: Color::rgb(128, 128, 128),
+            error_container: Color::rgb(255, 0, 0),
+            on_error_container: Color::rgb(0, 0, 0),
         }
     }
 }
 
-impl Colors {
-    pub fn to_css(&self) -> String {
-        format!(
-            "
-            :root {{
-                --accent: {};
-                --foreground: {};
-                --background: {};
-                --primary-container: {};
-                --on-primary-container: {};
-                --outline: {};
-                --error-container: {};
-                --on-error-container: {};
-            }}
-            ",
-            self.accent,
-            self.foreground,
-            self.background,
-            self.primary_container,
-            self.on_primary_container,
-            self.outline,
-            self.error_container,
-            self.on_error_container,
-        )
+trait FromHex {
+    fn from_hex(hex: &str) -> Self;
+}
+
+impl FromHex for Color {
+    fn from_hex(hex: &str) -> Self {
+        let hex = hex.trim_matches('#');
+        let r = u8::from_str_radix(&hex[..2], 16).unwrap_or(0);
+        let g = u8::from_str_radix(&hex[2..4], 16).unwrap_or(0);
+        let b = u8::from_str_radix(&hex[4..6], 16).unwrap_or(0);
+        Color::rgb(r, g, b)
     }
 }
 
 pub fn get_colors(doc: &yaml_rust2::Yaml, colors: &mut Colors) {
     if let Some(accent) = doc["colors"]["accent"].as_str() {
-        colors.accent = accent.into();
+        colors.accent = Color::from_hex(accent);
     }
     if let Some(foreground) = doc["colors"]["foreground"].as_str() {
-        colors.foreground = foreground.into();
+        colors.foreground = Color::from_hex(foreground);
     }
     if let Some(background) = doc["colors"]["background"].as_str() {
-        colors.background = background.into();
+        colors.background = Color::from_hex(background);
     }
     if let Some(primary_container) = doc["colors"]["primary_container"].as_str() {
-        colors.primary_container = primary_container.into();
+        colors.primary_container = Color::from_hex(primary_container);
     }
     if let Some(on_primary_container) = doc["colors"]["on_primary_container"].as_str() {
-        colors.on_primary_container = on_primary_container.into();
+        colors.on_primary_container = Color::from_hex(on_primary_container);
     }
     if let Some(outline) = doc["colors"]["outline"].as_str() {
-        colors.outline = outline.into();
+        colors.outline = Color::from_hex(outline);
     }
     if let Some(error_container) = doc["colors"]["error_container"].as_str() {
-        colors.error_container = error_container.into();
+        colors.error_container = Color::from_hex(error_container);
     }
     if let Some(on_error_container) = doc["colors"]["on_error_container"].as_str() {
-        colors.on_error_container = on_error_container.into();
+        colors.on_error_container = Color::from_hex(on_error_container);
     }
 }
 

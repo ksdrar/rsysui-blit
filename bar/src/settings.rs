@@ -139,8 +139,6 @@ fn init_settings() -> Settings {
                 });
             }
 
-            dbg!(&daemons);
-
             if !daemons.is_empty() {
                 s.daemons = Some(daemons);
             }

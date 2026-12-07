@@ -1,11 +1,12 @@
 [
 	{
-		"label": "Debug sysui",
+		"label": "Debug bar",
 		"adapter": "CodeLLDB",
 		"build": {
 			"command": "cargo",
-			"args": ["build", "-p", "sysui"]
+			"args": ["build", "-p", "bar"]
 		},
+		"program": "target/debug/bar",
 		"sourceLanguages": ["rust"]
 	}
 ]

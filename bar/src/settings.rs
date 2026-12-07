@@ -106,10 +106,7 @@ fn init_settings() -> Settings {
             s.mic = Some(Mic { alert: mic_alert })
         }
 
-        if let Some(daemons_doc) = doc
-            .as_mapping_get("daemons")
-            .and_then(|it| it.as_mapping_get("daemons").and_then(Yaml::as_vec))
-        {
+        if let Some(daemons_doc) = doc.as_mapping_get("daemons").and_then(|it| it.as_vec()) {
             let mut daemons = Vec::new();
 
             for daemon_doc in daemons_doc {
@@ -141,6 +138,8 @@ fn init_settings() -> Settings {
                         .unwrap_or(false),
                 });
             }
+
+            dbg!(&daemons);
 
             if !daemons.is_empty() {
                 s.daemons = Some(daemons);

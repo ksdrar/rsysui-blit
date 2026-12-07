@@ -79,6 +79,18 @@ impl Application for App {
         widgets::wifi::run_background_thread(proxy.clone());
         widgets::bluetooth::run_background_thread(proxy.clone());
 
+        if SETTINGS.cooling.is_some() {
+            widgets::cooling::run_background_thread(proxy.clone());
+        }
+
+        if SETTINGS.mic.is_some() {
+            widgets::mic::run_background_thread(proxy.clone());
+        }
+
+        if let Some(daemons) = &SETTINGS.daemons {
+            widgets::daemons::run_background_thread(proxy.clone(), daemons);
+        }
+
         if let Some(battery_settings) = &SETTINGS.battery {
             widgets::battery::run_background_thread(proxy.clone(), battery_settings);
         }
@@ -106,6 +118,24 @@ impl Application for App {
             .build(widgets::workspaces::build_widget(&state.workspaces));
 
         let mut right_side = root.child().layout(flex::row().gap(8.));
+
+        if let Some(daemons) = &SETTINGS.daemons {
+            right_side
+                .child()
+                .build(widgets::daemons::build_widget(daemons, &state.daemons));
+        }
+
+        if SETTINGS.cooling.is_some() {
+            right_side
+                .child()
+                .build(widgets::cooling::build_widget(&state.cooling));
+        }
+
+        if SETTINGS.mic.is_some() {
+            right_side
+                .child()
+                .build(widgets::mic::build_widget(&state.mic));
+        }
 
         {
             let mut container = right_side

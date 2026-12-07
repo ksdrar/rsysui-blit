@@ -28,6 +28,19 @@ nestify::nest! {
             pub label: &'static str,
             pub muted: bool
         },
+        pub cooling: pub struct CoolingState {
+            pub label: &'static str,
+            pub dim: bool
+        },
+        pub mic: pub struct MicState {
+            pub label: &'static str,
+            pub muted: bool
+        },
+        pub daemons: Vec<
+            pub struct DaemonState {
+                pub running: bool
+            }
+        >,
     }
 }
 
@@ -55,5 +68,14 @@ pub static STATE: std::sync::LazyLock<std::sync::Arc<std::sync::Mutex<State>>> =
                 label: "",
                 muted: false,
             },
+            cooling: CoolingState {
+                label: "",
+                dim: true,
+            },
+            mic: MicState {
+                label: "",
+                muted: false,
+            },
+            daemons: Vec::new(),
         }))
     });

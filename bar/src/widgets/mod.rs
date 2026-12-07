@@ -1,5 +1,8 @@
 pub mod battery;
 pub mod bluetooth;
+pub mod cooling;
+pub mod daemons;
+pub mod mic;
 pub mod time;
 pub mod volume;
 pub mod wifi;

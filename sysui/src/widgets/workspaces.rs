@@ -1,10 +1,6 @@
 use std::{io::BufRead, process::Stdio};
 
-use blit::{
-    Corners, Sides, Ui, Widget,
-    state::{self},
-};
-use blit_desktop::wgpu::Backend;
+use blit::{Corners, Sides, Ui, Widget};
 use blit_gui::{
     color::Color,
     rectangle::Rectangle,
@@ -22,16 +18,10 @@ use crate::{
     state::{STATE, Workspace, WorkspacesState},
 };
 
-type Context = blit_desktop::DesktopContext<Backend>;
+type Context = blit_desktop::DesktopContext<blit_desktop::wgpu::Backend>;
 
-pub struct WorkspacesWidget {}
-
-impl Widget<Context> for &mut WorkspacesWidget {
-    type Response = ();
-
-    fn build(self, ui: Ui<'_, Context, state::Build>) -> Self::Response {
-        let state = STATE.lock().unwrap();
-
+pub fn build_widget(state: &WorkspacesState) -> impl Widget<Context, Response = ()> {
+    move |ui: Ui<'_, Context>| {
         let mut workspaces = ui.layout(flex::row()).pad(Sides::x(8.));
         workspaces.insert(
             Rectangle::new()
@@ -43,7 +33,7 @@ impl Widget<Context> for &mut WorkspacesWidget {
             let mut clicked = false;
             let items = ui.scope();
 
-            for (index, workspace) in state.workspaces.workspaces.iter().enumerate() {
+            for (index, workspace) in state.workspaces.iter().enumerate() {
                 let item = ui.resolve(items, index);
                 let press = ui.node(item).interact(interact::press());
                 if press.clicked {
@@ -61,7 +51,7 @@ impl Widget<Context> for &mut WorkspacesWidget {
             }
 
             let mut group = ui.layout(flex::row().align(blit_widget::layout::Align::Start));
-            for (index, workspace) in state.workspaces.workspaces.iter().enumerate() {
+            for (index, workspace) in state.workspaces.iter().enumerate() {
                 group
                     .child_in(items, index)
                     .item(flex::item().height(32.))
@@ -69,60 +59,51 @@ impl Widget<Context> for &mut WorkspacesWidget {
                         let mut button =
                             ui.layout(flex::row().align(Align::Center).justify(Justify::Center));
 
-                        button.child().build(
-                            |ui: Ui<'_, blit_desktop::DesktopContext<Backend>>| {
-                                let mut container = ui.layout(flex::row()).pad(4.);
+                        button.child().build(|ui: Ui<'_, Context>| {
+                            let mut container = ui.layout(flex::row()).pad(4.);
 
-                                container.insert(
-                                    Rectangle::new().background(Fill::Solid(Color::TRANSPARENT)),
-                                );
+                            container.insert(
+                                Rectangle::new().background(Fill::Solid(Color::TRANSPARENT)),
+                            );
 
-                                container
-                                    .child()
-                                    .item(flex::item().width(24.).height(24.))
-                                    .build(|ui: Ui<'_, blit_desktop::DesktopContext<Backend>>| {
-                                        let mut container = ui.layout(
-                                            flex::row()
-                                                .align(Align::Center)
-                                                .justify(Justify::Center),
-                                        );
+                            container
+                                .child()
+                                .item(flex::item().width(24.).height(24.))
+                                .build(|ui: Ui<'_, Context>| {
+                                    let mut container = ui.layout(
+                                        flex::row().align(Align::Center).justify(Justify::Center),
+                                    );
 
-                                        container.insert(
-                                            Rectangle::new()
-                                                .background(Fill::Solid(
-                                                    if !workspace.urgent.is_empty() {
-                                                        Color::from_hex_str("#f8b643").unwrap_or(
-                                                            SETTINGS.colors.error_container,
-                                                        )
-                                                    } else if workspace.id
-                                                        == state.workspaces.active
-                                                    {
-                                                        SETTINGS.colors.on_primary_container
-                                                    } else {
-                                                        Color::TRANSPARENT
-                                                    },
-                                                ))
-                                                .radius(Corners::all(4.)),
-                                        );
+                                    container.insert(
+                                        Rectangle::new()
+                                            .background(Fill::Solid(
+                                                if !workspace.urgent.is_empty() {
+                                                    Color::from_hex_str("#f8b643")
+                                                        .unwrap_or(SETTINGS.colors.error_container)
+                                                } else if workspace.id == state.active {
+                                                    SETTINGS.colors.on_primary_container
+                                                } else {
+                                                    Color::TRANSPARENT
+                                                },
+                                            ))
+                                            .radius(Corners::all(4.)),
+                                    );
 
-                                        container.child().item(flex::item()).insert(
-                                            Text::new(&workspace.id.to_string()).style(
-                                                TextStyle::new().color(
-                                                    if !workspace.urgent.is_empty() {
-                                                        Color::BLACK
-                                                    } else if workspace.id
-                                                        == state.workspaces.active
-                                                    {
-                                                        SETTINGS.colors.primary_container
-                                                    } else {
-                                                        SETTINGS.colors.on_primary_container
-                                                    },
-                                                ),
+                                    container.child().item(flex::item()).insert(
+                                        Text::new(&workspace.id.to_string()).style(
+                                            TextStyle::new().color(
+                                                if !workspace.urgent.is_empty() {
+                                                    Color::BLACK
+                                                } else if workspace.id == state.active {
+                                                    SETTINGS.colors.primary_container
+                                                } else {
+                                                    SETTINGS.colors.on_primary_container
+                                                },
                                             ),
-                                        );
-                                    });
-                            },
-                        );
+                                        ),
+                                    );
+                                });
+                        });
                     });
             }
             clicked
@@ -134,23 +115,28 @@ pub fn run_background_thread(proxy: blit_desktop::EventLoopProxy<()>) {
     std::thread::Builder::new()
         .name("workspaces".to_string())
         .spawn(move || {
-            let mut workspace_command = cmd!("hyprctl", "workspaces", "-j");
+            let mut workspace_command = cmd!("hyprctl", "workspaces");
             let mut clients_command = cmd!("hyprctl", "clients");
-
-            let workspaces_regexp = regex::Regex::new(r#""id": (\d+),"#).unwrap();
 
             let mut workspaces: Vec<Workspace> = Vec::with_capacity(10);
 
             if let Ok(output) = workspace_command.output() {
                 let output = std::str::from_utf8(&output.stdout).unwrap();
 
-                for capture in workspaces_regexp.captures_iter(output) {
-                    if let Some(Ok(id)) = capture.get(1).map(|it| it.as_str().parse::<u8>()) {
-                        workspaces.push(Workspace {
-                            id,
-                            urgent: Vec::new(),
-                        })
-                    }
+                for id in output
+                    .lines()
+                    .map(|it| it.trim())
+                    .filter(|it| it.starts_with("workspace "))
+                    .flat_map(|it| {
+                        it.split(" ")
+                            .nth(2)
+                            .and_then(|it| it[1..it.len() - 1].parse::<u8>().ok())
+                    })
+                {
+                    workspaces.push(Workspace {
+                        id,
+                        urgent: Vec::new(),
+                    })
                 }
             }
 

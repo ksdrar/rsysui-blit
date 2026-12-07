@@ -8,3 +8,6 @@ blit-gui = { path = "../blit/gui" }
 blit-widget = { path = "../blit/widget" }
 blit-desktop = { path = "../blit/desktop", features = ["layer-shell"] }
 blit-text-parley = { path = "../blit/gui/text-parley" }
+
+[profile.release]
+debug = true

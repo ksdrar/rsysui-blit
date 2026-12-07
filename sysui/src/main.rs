@@ -11,7 +11,7 @@ use blit_gui::{color::Color, rectangle::Rectangle, text::FontId};
 use blit_text_parley::parley::FontFamilyName;
 use blit_widget::layout::flex::{self};
 
-use crate::settings::SETTINGS;
+use crate::{settings::SETTINGS, state::STATE};
 
 mod macros;
 mod settings;
@@ -62,14 +62,7 @@ fn main() {
     .unwrap();
 }
 
-struct App {
-    workspaces: widgets::workspaces::WorkspacesWidget,
-    volume: widgets::volume::VolumeWidget,
-    wifi: widgets::wifi::WifiWidget,
-    bluetooth: widgets::bluetooth::BluetoothWidget,
-    battery: widgets::battery::BatteryWidget,
-    time: widgets::time::TimeWidget,
-}
+struct App {}
 
 impl Application for App {
     type Input = ();
@@ -93,19 +86,14 @@ impl Application for App {
 
         widgets::time::run_background_thread(proxy.clone());
 
-        Self {
-            workspaces: widgets::workspaces::WorkspacesWidget {},
-            volume: widgets::volume::VolumeWidget {},
-            wifi: widgets::wifi::WifiWidget {},
-            bluetooth: widgets::bluetooth::BluetoothWidget {},
-            battery: widgets::battery::BatteryWidget {},
-            time: widgets::time::TimeWidget {},
-        }
+        Self {}
     }
 
     fn input(&mut self, _: Self::Input) {}
 
     fn build(&mut self, ui: blit::Ui<'_, Self::Context>) {
+        let state = STATE.lock().unwrap();
+
         let mut root = ui
             .layout(
                 flex::row()
@@ -115,7 +103,8 @@ impl Application for App {
             .pad(Sides::x(8.));
         root.insert(Rectangle::new().background(Color::TRANSPARENT));
 
-        root.child().build(&mut self.workspaces);
+        root.child()
+            .build(widgets::workspaces::build_widget(&state.workspaces));
 
         let mut right_side = root.child().layout(flex::row().gap(8.));
 
@@ -131,15 +120,25 @@ impl Application for App {
                     .radius(Corners::all(16.)),
             );
 
-            container.child().build(&mut self.volume);
-            container.child().build(&mut self.wifi);
-            container.child().build(&mut self.bluetooth);
+            container
+                .child()
+                .build(widgets::volume::build_widget(&state.volume));
+            container
+                .child()
+                .build(widgets::wifi::build_widget(&state.wifi));
+            container
+                .child()
+                .build(widgets::bluetooth::build_widget(&state.bluetooth));
         }
 
         if SETTINGS.sysui.battery.is_some() {
-            right_side.child().build(&mut self.battery);
+            right_side
+                .child()
+                .build(widgets::battery::build_widget(&state.battery));
         }
 
-        right_side.child().build(&mut self.time);
+        right_side
+            .child()
+            .build(widgets::time::build_widget(&state.time));
     }
 }

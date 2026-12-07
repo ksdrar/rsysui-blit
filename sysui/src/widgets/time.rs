@@ -1,8 +1,4 @@
-use blit::{
-    Sides, Ui, Widget,
-    state::{self},
-};
-use blit_desktop::wgpu::Backend;
+use blit::{Sides, Ui, Widget};
 use blit_gui::{
     rectangle::Rectangle,
     style::{BorderRadius, Fill},
@@ -13,16 +9,10 @@ use chrono::Timelike;
 
 use crate::{settings::SETTINGS, state::STATE};
 
-type Context = blit_desktop::DesktopContext<Backend>;
+type Context = blit_desktop::DesktopContext<blit_desktop::wgpu::Backend>;
 
-pub struct TimeWidget {}
-
-impl Widget<Context> for &mut TimeWidget {
-    type Response = ();
-
-    fn build(self, ui: Ui<'_, Context, state::Build>) -> Self::Response {
-        let state = STATE.lock().unwrap();
-
+pub fn build_widget(state: &str) -> impl Widget<Context, Response = ()> {
+    move |ui: Ui<'_, Context>| {
         let mut container = ui
             .layout(
                 flex::row()
@@ -33,16 +23,12 @@ impl Widget<Context> for &mut TimeWidget {
 
         container.insert(
             Rectangle::new()
-                .background(Fill::Solid(if state.battery.low {
-                    SETTINGS.colors.error_container
-                } else {
-                    SETTINGS.colors.primary_container
-                }))
+                .background(Fill::Solid(SETTINGS.colors.primary_container))
                 .radius(BorderRadius::all(16.)),
         );
 
         container.child().item(flex::item().height(32.)).insert(
-            Text::new(&state.time)
+            Text::new(&state)
                 .style(TextStyle::new().color(SETTINGS.colors.on_primary_container))
                 .options(TextOptions::new().vertical_align(blit_gui::text::VerticalAlign::Center)),
         );

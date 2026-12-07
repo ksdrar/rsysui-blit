@@ -1,7 +1,4 @@
-use blit::{
-    Ui, Widget,
-    state::{self},
-};
+use blit::{Ui, Widget};
 use blit_desktop::wgpu::Backend;
 use blit_gui::{
     color::Color,
@@ -17,16 +14,10 @@ use crate::{
     state::{BluetoothState, STATE},
 };
 
-type Context = blit_desktop::DesktopContext<Backend>;
+type Context = blit_desktop::DesktopContext<blit_desktop::wgpu::Backend>;
 
-pub struct BluetoothWidget {}
-
-impl Widget<Context> for &mut BluetoothWidget {
-    type Response = ();
-
-    fn build(self, ui: Ui<'_, Context, state::Build>) -> Self::Response {
-        let state = STATE.lock().unwrap();
-
+pub fn build_widget(state: &BluetoothState) -> impl Widget<Context, Response = ()> {
+    move |ui: Ui<'_, Context>| {
         let mut container = ui.layout(
             flex::row()
                 .align(blit_widget::layout::Align::Center)
@@ -48,8 +39,8 @@ impl Widget<Context> for &mut BluetoothWidget {
                 container.insert(Rectangle::new().background(Fill::Solid(Color::TRANSPARENT)));
 
                 container.child().item(flex::item().width(32.)).insert(
-                    Text::new(&state.bluetooth.label)
-                        .style(TextStyle::new().color(if state.bluetooth.active {
+                    Text::new(&state.label)
+                        .style(TextStyle::new().color(if state.active {
                             SETTINGS.colors.on_primary_container
                         } else {
                             SETTINGS.colors.on_primary_container.with_alpha(97)
@@ -75,9 +66,6 @@ pub fn run_background_thread(proxy: blit_desktop::EventLoopProxy<()>) {
     std::thread::Builder::new()
         .name("bluetooth".to_string())
         .spawn(move || {
-            let powered_regexp = regex::Regex::new(r".+Powered: (\w+)").unwrap();
-            let discovering_regexp = regex::Regex::new(r".+Discovering: (\w+)").unwrap();
-
             let mut controller_info_cmd = cmd!("bluetoothctl", "show");
             let mut connected_devices_cmd = cmd!("bluetoothctl", "devices", "Connected");
 
@@ -93,14 +81,15 @@ pub fn run_background_thread(proxy: blit_desktop::EventLoopProxy<()>) {
 
                     let controller_info = std::str::from_utf8(&controller_info.stdout).unwrap();
 
-                    if powered_regexp
-                        .captures(controller_info)
-                        .and_then(|it| it.get(1))
-                        .map(|it| it.as_str() == "yes")
-                        != Some(true)
+                    if controller_info
+                        .lines()
+                        .map(|it| it.trim())
+                        .find(|it| it.starts_with("Powered: "))
+                        .and_then(|it| if &it[9..] == "yes" { Some(()) } else { None })
+                        .is_none()
                     {
                         break 'blk BluetoothStatus::Off;
-                    };
+                    }
 
                     let Ok(connected_devices) = connected_devices_cmd.output() else {
                         break 'blk BluetoothStatus::Idle;
@@ -109,11 +98,12 @@ pub fn run_background_thread(proxy: blit_desktop::EventLoopProxy<()>) {
                     let connected_devices = std::str::from_utf8(&connected_devices.stdout).unwrap();
 
                     if connected_devices.trim().is_empty() {
-                        if discovering_regexp
-                            .captures(controller_info)
-                            .and_then(|it| it.get(1))
-                            .map(|it| it.as_str() == "yes")
-                            == Some(true)
+                        if controller_info
+                            .lines()
+                            .map(|it| it.trim())
+                            .find(|it| it.starts_with("Discovering: "))
+                            .and_then(|it| if &it[13..] == "yes" { Some(()) } else { None })
+                            .is_some()
                         {
                             break 'blk BluetoothStatus::Discovering;
                         } else {

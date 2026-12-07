@@ -1,8 +1,4 @@
-use blit::{
-    Sides, Ui, Widget,
-    state::{self},
-};
-use blit_desktop::wgpu::Backend;
+use blit::{Sides, Ui, Widget};
 use blit_gui::{
     rectangle::Rectangle,
     style::{BorderRadius, Fill},
@@ -15,16 +11,10 @@ use crate::{
     state::{BatteryState, STATE},
 };
 
-type Context = blit_desktop::DesktopContext<Backend>;
+type Context = blit_desktop::DesktopContext<blit_desktop::wgpu::Backend>;
 
-pub struct BatteryWidget {}
-
-impl Widget<Context> for &mut BatteryWidget {
-    type Response = ();
-
-    fn build(self, ui: Ui<'_, Context, state::Build>) -> Self::Response {
-        let state = STATE.lock().unwrap();
-
+pub fn build_widget(state: &BatteryState) -> impl Widget<Context, Response = ()> {
+    move |ui: Ui<'_, Context>| {
         let mut container = ui
             .layout(
                 flex::row()
@@ -35,7 +25,7 @@ impl Widget<Context> for &mut BatteryWidget {
 
         container.insert(
             Rectangle::new()
-                .background(Fill::Solid(if state.battery.low {
+                .background(Fill::Solid(if state.low {
                     SETTINGS.colors.error_container
                 } else {
                     SETTINGS.colors.primary_container
@@ -44,8 +34,8 @@ impl Widget<Context> for &mut BatteryWidget {
         );
 
         container.child().item(flex::item().height(32.)).insert(
-            Text::new(&state.battery.label)
-                .style(TextStyle::new().color(if state.battery.low {
+            Text::new(&state.label)
+                .style(TextStyle::new().color(if state.low {
                     SETTINGS.colors.on_error_container
                 } else {
                     SETTINGS.colors.on_primary_container

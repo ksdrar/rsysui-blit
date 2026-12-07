@@ -1,7 +1,4 @@
-use blit::{
-    Ui, Widget,
-    state::{self},
-};
+use blit::{Ui, Widget};
 use blit_desktop::wgpu::Backend;
 use blit_gui::{
     color::Color,
@@ -17,16 +14,10 @@ use crate::{
     state::{STATE, WifiState},
 };
 
-type Context = blit_desktop::DesktopContext<Backend>;
+type Context = blit_desktop::DesktopContext<blit_desktop::wgpu::Backend>;
 
-pub struct WifiWidget {}
-
-impl Widget<Context> for &mut WifiWidget {
-    type Response = ();
-
-    fn build(self, ui: Ui<'_, Context, state::Build>) -> Self::Response {
-        let state = STATE.lock().unwrap();
-
+pub fn build_widget(state: &WifiState) -> impl Widget<Context, Response = ()> {
+    move |ui: Ui<'_, Context>| {
         let mut container = ui.layout(
             flex::row()
                 .align(blit_widget::layout::Align::Center)
@@ -48,8 +39,8 @@ impl Widget<Context> for &mut WifiWidget {
                 container.insert(Rectangle::new().background(Fill::Solid(Color::TRANSPARENT)));
 
                 container.child().item(flex::item().width(32.)).insert(
-                    Text::new(&state.wifi.label)
-                        .style(TextStyle::new().color(if state.wifi.active {
+                    Text::new(&state.label)
+                        .style(TextStyle::new().color(if state.active {
                             SETTINGS.colors.on_primary_container
                         } else {
                             SETTINGS.colors.on_primary_container.with_alpha(97)

@@ -11,9 +11,9 @@ use blit_widget::{
     interact,
     layout::{Align, Justify, flex},
 };
+use common::cmd;
 
 use crate::{
-    cmd,
     settings::SETTINGS,
     state::{STATE, Workspace, WorkspacesState},
 };

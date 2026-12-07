@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["sysui"]
+members = ["common", "bar", "overlays"]
 
 [workspace.dependencies]
 blit-ui = { path = "../blit/blit" }
@@ -8,6 +8,8 @@ blit-gui = { path = "../blit/gui" }
 blit-widget = { path = "../blit/widget" }
 blit-desktop = { path = "../blit/desktop", features = ["layer-shell"] }
 blit-text-parley = { path = "../blit/gui/text-parley" }
+nestify = "0.3.3"
+saphyr = "0.4.1"
 
 [profile.release]
 debug = true

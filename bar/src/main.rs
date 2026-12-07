@@ -13,7 +13,6 @@ use blit_widget::layout::flex::{self};
 
 use crate::{settings::SETTINGS, state::STATE};
 
-mod macros;
 mod settings;
 mod state;
 mod widgets;
@@ -80,7 +79,7 @@ impl Application for App {
         widgets::wifi::run_background_thread(proxy.clone());
         widgets::bluetooth::run_background_thread(proxy.clone());
 
-        if let Some(battery_settings) = &SETTINGS.sysui.battery {
+        if let Some(battery_settings) = &SETTINGS.battery {
             widgets::battery::run_background_thread(proxy.clone(), battery_settings);
         }
 
@@ -131,7 +130,7 @@ impl Application for App {
                 .build(widgets::bluetooth::build_widget(&state.bluetooth));
         }
 
-        if SETTINGS.sysui.battery.is_some() {
+        if SETTINGS.battery.is_some() {
             right_side
                 .child()
                 .build(widgets::battery::build_widget(&state.battery));

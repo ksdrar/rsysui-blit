@@ -7,9 +7,9 @@ use blit_gui::{
     text::{Text, TextOptions, TextStyle},
 };
 use blit_widget::layout::flex;
+use common::cmd;
 
 use crate::{
-    cmd,
     settings::SETTINGS,
     state::{STATE, WifiState},
 };

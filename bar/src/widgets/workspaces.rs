@@ -111,7 +111,7 @@ pub fn build_widget(state: &WorkspacesState) -> impl Widget<Context, Response = 
     }
 }
 
-pub fn run_background_thread(proxy: blit_desktop::EventLoopProxy<()>) {
+pub fn run_background_thread() {
     std::thread::Builder::new()
         .name("workspaces".to_string())
         .spawn(move || {
@@ -178,7 +178,7 @@ pub fn run_background_thread(proxy: blit_desktop::EventLoopProxy<()>) {
                 };
             }
 
-            _ = proxy.send_event(());
+            crate::refresh::broadcast();
 
             loop {
                 let stream = std::os::unix::net::UnixStream::connect(format!(
@@ -303,7 +303,7 @@ pub fn run_background_thread(proxy: blit_desktop::EventLoopProxy<()>) {
                             };
                         }
 
-                        _ = proxy.send_event(());
+                        crate::refresh::broadcast();
                     }
                 }
 

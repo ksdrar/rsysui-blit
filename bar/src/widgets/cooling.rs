@@ -1,9 +1,6 @@
 use std::{
     path::{Path, PathBuf},
-    sync::{
-        LazyLock,
-        atomic::{AtomicBool, Ordering},
-    },
+    sync::{LazyLock, OnceLock, mpsc},
     time::Duration,
 };
 
@@ -22,7 +19,7 @@ use crate::{
 
 type Context = blit_desktop::DesktopContext<blit_desktop::wgpu::Backend>;
 
-static WORKING_ATM: AtomicBool = AtomicBool::new(false);
+static TOGGLE: OnceLock<mpsc::Sender<()>> = OnceLock::new();
 
 static PWM_PATH: LazyLock<Option<PathBuf>> = LazyLock::new(|| {
     let hwmon_path = &SETTINGS.cooling.as_ref()?.hwmon_path;
@@ -67,21 +64,15 @@ pub fn build_widget(state: &CoolingState) -> impl Widget<Context, Response = ()>
                 .options(TextOptions::new().vertical_align(blit_gui::text::VerticalAlign::Center)),
         );
 
-        if press.clicked {
-            toggle();
+        if press.clicked
+            && let Some(toggle) = TOGGLE.get()
+        {
+            _ = toggle.send(());
         }
     }
 }
 
-fn toggle() {
-    let Some(path) = PWM_PATH.as_ref() else {
-        return;
-    };
-
-    if WORKING_ATM.swap(true, Ordering::Relaxed) {
-        return;
-    }
-
+fn toggle(path: &Path) {
     if let Ok(state) = std::fs::read_to_string(path) {
         let new = match state.trim() {
             "2" => "0",
@@ -90,14 +81,18 @@ fn toggle() {
 
         _ = std::fs::write(path, new);
     }
-
-    WORKING_ATM.store(false, Ordering::Relaxed);
 }
 
-pub fn run_background_thread(proxy: blit_desktop::EventLoopProxy<()>) {
+pub fn run_background_thread() {
     let Some(path) = PWM_PATH.clone() else {
         return;
     };
+
+    let (toggle_tx, toggles) = mpsc::channel();
+
+    if TOGGLE.set(toggle_tx).is_err() {
+        return;
+    }
 
     std::thread::Builder::new()
         .name("cooling".to_string())
@@ -125,11 +120,21 @@ pub fn run_background_thread(proxy: blit_desktop::EventLoopProxy<()>) {
 
                         previous = new.to_string();
 
-                        _ = proxy.send_event(());
+                        crate::refresh::broadcast();
                     }
                 }
 
-                std::thread::sleep(delay);
+                match toggles.recv_timeout(delay) {
+                    Ok(()) => {
+                        toggle(&path);
+
+                        while toggles.try_recv().is_ok() {
+                            toggle(&path);
+                        }
+                    }
+                    Err(mpsc::RecvTimeoutError::Timeout) => {}
+                    Err(mpsc::RecvTimeoutError::Disconnected) => break,
+                }
             }
         })
         .unwrap();

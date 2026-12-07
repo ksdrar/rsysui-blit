@@ -54,7 +54,7 @@ pub fn build_widget(state: &VolumeState) -> impl Widget<Context, Response = ()> 
     }
 }
 
-pub fn run_background_thread(proxy: blit_desktop::EventLoopProxy<()>) {
+pub fn run_background_thread() {
     std::thread::Builder::new()
         .name("volume".to_string())
         .spawn(move || {
@@ -114,7 +114,7 @@ pub fn run_background_thread(proxy: blit_desktop::EventLoopProxy<()>) {
 
                     previous = result;
 
-                    _ = proxy.send_event(());
+                    crate::refresh::broadcast();
                 }
 
                 std::thread::sleep(delay);

@@ -45,10 +45,7 @@ pub fn build_widget(state: &BatteryState) -> impl Widget<Context, Response = ()>
     }
 }
 
-pub fn run_background_thread(
-    proxy: blit_desktop::EventLoopProxy<()>,
-    battery_settings: &'static BatterySettings,
-) {
+pub fn run_background_thread(battery_settings: &'static BatterySettings) {
     std::thread::Builder::new()
         .name("battery".to_string())
         .spawn(move || {
@@ -105,7 +102,7 @@ pub fn run_background_thread(
                     previous_capacity = capacity;
                     previous_threshold = threshold;
 
-                    _ = proxy.send_event(());
+                    crate::refresh::broadcast();
 
                     std::thread::sleep(delay);
                 }

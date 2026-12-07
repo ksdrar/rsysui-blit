@@ -35,7 +35,7 @@ pub fn build_widget(state: &str) -> impl Widget<Context, Response = ()> {
     }
 }
 
-pub fn run_background_thread(proxy: blit_desktop::EventLoopProxy<()>) {
+pub fn run_background_thread() {
     std::thread::Builder::new()
         .name("time".to_string())
         .spawn(move || {
@@ -62,7 +62,7 @@ pub fn run_background_thread(proxy: blit_desktop::EventLoopProxy<()>) {
                     state.time = label;
                 }
 
-                _ = proxy.send_event(());
+                crate::refresh::broadcast();
 
                 previous_hour = hour;
                 previous_minute = minute;

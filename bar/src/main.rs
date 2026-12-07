@@ -13,11 +13,36 @@ use blit_widget::layout::flex::{self};
 
 use crate::{settings::SETTINGS, state::STATE};
 
+mod refresh;
 mod settings;
 mod state;
 mod widgets;
 
 fn main() {
+    widgets::workspaces::run_background_thread();
+
+    widgets::volume::run_background_thread();
+    widgets::wifi::run_background_thread();
+    widgets::bluetooth::run_background_thread();
+
+    if SETTINGS.cooling.is_some() {
+        widgets::cooling::run_background_thread();
+    }
+
+    if SETTINGS.mic.is_some() {
+        widgets::mic::run_background_thread();
+    }
+
+    if let Some(daemons) = &SETTINGS.daemons {
+        widgets::daemons::run_background_thread(daemons);
+    }
+
+    if let Some(battery_settings) = &SETTINGS.battery {
+        widgets::battery::run_background_thread(battery_settings);
+    }
+
+    widgets::time::run_background_thread();
+
     blit_desktop::layer::run_layer_multi::<App, _>(LayerMultiConfig {
         namespace: "rsysui-blit".into(),
         layer: Layer::Bottom,
@@ -61,7 +86,7 @@ fn main() {
     .unwrap();
 }
 
-struct App {}
+struct App;
 
 impl Application for App {
     type Input = ();
@@ -73,31 +98,9 @@ impl Application for App {
         _: blit_desktop::TaskScope<Self>,
         _: &mut Self::Context,
     ) -> Self {
-        widgets::workspaces::run_background_thread(proxy.clone());
+        refresh::register(proxy);
 
-        widgets::volume::run_background_thread(proxy.clone());
-        widgets::wifi::run_background_thread(proxy.clone());
-        widgets::bluetooth::run_background_thread(proxy.clone());
-
-        if SETTINGS.cooling.is_some() {
-            widgets::cooling::run_background_thread(proxy.clone());
-        }
-
-        if SETTINGS.mic.is_some() {
-            widgets::mic::run_background_thread(proxy.clone());
-        }
-
-        if let Some(daemons) = &SETTINGS.daemons {
-            widgets::daemons::run_background_thread(proxy.clone(), daemons);
-        }
-
-        if let Some(battery_settings) = &SETTINGS.battery {
-            widgets::battery::run_background_thread(proxy.clone(), battery_settings);
-        }
-
-        widgets::time::run_background_thread(proxy.clone());
-
-        Self {}
+        Self
     }
 
     fn input(&mut self, _: Self::Input) {}

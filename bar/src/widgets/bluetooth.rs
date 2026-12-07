@@ -62,7 +62,7 @@ enum BluetoothStatus {
     Discovering,
 }
 
-pub fn run_background_thread(proxy: blit_desktop::EventLoopProxy<()>) {
+pub fn run_background_thread() {
     std::thread::Builder::new()
         .name("bluetooth".to_string())
         .spawn(move || {
@@ -136,7 +136,7 @@ pub fn run_background_thread(proxy: blit_desktop::EventLoopProxy<()>) {
 
                     previous = result;
 
-                    _ = proxy.send_event(());
+                    crate::refresh::broadcast();
                 }
 
                 std::thread::sleep(delay);

@@ -1,4 +1,7 @@
-use std::time::Duration;
+use std::{
+    sync::{OnceLock, mpsc},
+    time::Duration,
+};
 
 use blit::{Sides, Ui, Widget};
 use blit_gui::{
@@ -15,6 +18,8 @@ use crate::{
 };
 
 type Context = blit_desktop::DesktopContext<blit_desktop::wgpu::Backend>;
+
+static TOGGLE: OnceLock<mpsc::Sender<()>> = OnceLock::new();
 
 pub fn build_widget(state: &MicState) -> impl Widget<Context, Response = ()> {
     move |ui: Ui<'_, Context>| {
@@ -54,13 +59,27 @@ pub fn build_widget(state: &MicState) -> impl Widget<Context, Response = ()> {
                 .options(TextOptions::new().vertical_align(blit_gui::text::VerticalAlign::Center)),
         );
 
-        if press.clicked {
-            _ = cmd!("wpctl", "set-mute", "@DEFAULT_SOURCE@", "toggle").spawn();
+        if press.clicked
+            && let Some(toggle) = TOGGLE.get()
+        {
+            _ = toggle.send(());
         }
     }
 }
 
-pub fn run_background_thread(proxy: blit_desktop::EventLoopProxy<()>) {
+fn toggle() {
+    _ = cmd!("wpctl", "set-mute", "@DEFAULT_SOURCE@")
+        .arg("toggle")
+        .status();
+}
+
+pub fn run_background_thread() {
+    let (toggle_tx, toggles) = mpsc::channel();
+
+    if TOGGLE.set(toggle_tx).is_err() {
+        return;
+    }
+
     std::thread::Builder::new()
         .name("mic".to_string())
         .spawn(move || {
@@ -90,10 +109,20 @@ pub fn run_background_thread(proxy: blit_desktop::EventLoopProxy<()>) {
 
                     previous = Some(muted);
 
-                    _ = proxy.send_event(());
+                    crate::refresh::broadcast();
                 }
 
-                std::thread::sleep(delay);
+                match toggles.recv_timeout(delay) {
+                    Ok(()) => {
+                        toggle();
+
+                        while toggles.try_recv().is_ok() {
+                            toggle();
+                        }
+                    }
+                    Err(mpsc::RecvTimeoutError::Timeout) => {}
+                    Err(mpsc::RecvTimeoutError::Disconnected) => break,
+                }
             }
         })
         .unwrap();

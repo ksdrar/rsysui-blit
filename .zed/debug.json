@@ -1,7 +1,7 @@
 [
 	{
 		"label": "Debug bar",
-		"adapter": "CodeLLDB",
+		"adapter": "GDB",
 		"build": {
 			"command": "cargo",
 			"args": ["build", "-p", "bar"]

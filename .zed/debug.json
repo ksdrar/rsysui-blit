@@ -8,5 +8,25 @@
 		},
 		"program": "target/debug/bar",
 		"sourceLanguages": ["rust"]
+	},
+	{
+		"label": "Debug overlays",
+		"adapter": "GDB",
+		"build": {
+			"command": "cargo",
+			"args": ["build", "-p", "overlays"]
+		},
+		"program": "target/debug/overlays",
+		"sourceLanguages": ["rust"]
+	},
+	{
+		"label": "Debug launcher",
+		"adapter": "GDB",
+		"build": {
+			"command": "cargo",
+			"args": ["build", "-p", "launcher"]
+		},
+		"program": "target/debug/launcher",
+		"sourceLanguages": ["rust"]
 	}
 ]

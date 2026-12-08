@@ -178,6 +178,7 @@ impl Plugin for ShellPlugin {
             icon: None,
             label: command.clone(),
             icon_placeholder: false,
+            monospace: true,
         }
     }
 

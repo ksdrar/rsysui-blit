@@ -49,6 +49,8 @@ pub struct Row {
     pub label: String,
     /// reserve the icon slot and draw a dot when there is no icon
     pub icon_placeholder: bool,
+    /// use the monospace family for this label
+    pub monospace: bool,
 }
 
 pub trait Plugin: Send + Sync {

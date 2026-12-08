@@ -33,7 +33,7 @@ impl Plugin for RinkPlugin {
     fn execute_entry(&mut self, _: Entry) -> ExecuteResult {
         _ = cmd!("wl-copy", &self.result).status();
 
-        ExecuteResult::Exit
+        ExecuteResult::None
     }
 
     fn handle_entry_with_combo_key(&mut self, _: Entry, _: ComboKey) -> ExecuteResult {
@@ -45,6 +45,7 @@ impl Plugin for RinkPlugin {
             icon: None,
             label: self.result.clone(),
             icon_placeholder: false,
+            monospace: true,
         }
     }
 

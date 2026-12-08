@@ -1,4 +1,4 @@
-use std::{collections::BinaryHeap, process::Stdio};
+use std::{cmp::Reverse, collections::BinaryHeap, process::Stdio};
 
 use crate::{
     icons,
@@ -55,7 +55,7 @@ impl Ord for BinaryHeapEntry {
 
 pub struct ApplicationsPlugin {
     cache: read_applications::Cache,
-    binary_heap: BinaryHeap<BinaryHeapEntry>,
+    binary_heap: BinaryHeap<Reverse<BinaryHeapEntry>>,
     matcher: nucleo_matcher::Matcher,
     matcher_char_buf: Vec<char>,
 }
@@ -65,7 +65,7 @@ impl Plugin for ApplicationsPlugin {
         let cache = read_applications::get();
 
         Self {
-            binary_heap: BinaryHeap::with_capacity(cache.apps.len()),
+            binary_heap: BinaryHeap::with_capacity(6 + 1),
             cache,
             matcher: nucleo_matcher::Matcher::new(nucleo_matcher::Config::DEFAULT),
             matcher_char_buf: Vec::with_capacity(20),
@@ -106,16 +106,24 @@ impl Plugin for ApplicationsPlugin {
             }
 
             if let Some(score) = max_score {
-                self.binary_heap.push(BinaryHeapEntry {
+                self.binary_heap.push(Reverse(BinaryHeapEntry {
                     score,
                     times_opened: cached.times_opened,
                     index: idx,
-                });
+                }));
+
+                if self.binary_heap.len() > 6 {
+                    self.binary_heap.pop();
+                }
             }
         }
 
-        let mut top_matches: Vec<BinaryHeapEntry> = std::iter::from_fn(|| self.binary_heap.pop())
-            .take(6)
+        let mut top_matches: Vec<BinaryHeapEntry> = self
+            .binary_heap
+            .clone()
+            .into_sorted_vec()
+            .into_iter()
+            .map(|Reverse(x)| x)
             .collect();
 
         top_matches.sort_by(|entry_a, entry_b| {
@@ -193,6 +201,7 @@ impl Plugin for ApplicationsPlugin {
             icon,
             label: app.name.clone(),
             icon_placeholder: true,
+            monospace: false,
         }
     }
 

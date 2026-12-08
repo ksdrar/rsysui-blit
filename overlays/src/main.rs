@@ -74,7 +74,7 @@ fn main() {
             };
             let graphics = wgpu::Backend::new(text, config).alpha(AlphaPreference::PreMultiplied);
 
-            LayerWindow::new(DesktopContext::new(graphics))
+            LayerWindow::new(DesktopContext::new(graphics).filter_pointer_motion(true))
                 .size(LEVELS_SIZE.0, LEVELS_SIZE.1)
                 .margin(centered_margin(output_width(output), LEVELS_SIZE))
         },

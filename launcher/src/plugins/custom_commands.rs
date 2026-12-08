@@ -143,6 +143,7 @@ impl Plugin for CustomCommandsPlugin {
                 .and_then(|icon| icons::find(icon, icon_size)),
             label: command.name.clone(),
             icon_placeholder: true,
+            monospace: false,
         }
     }
 

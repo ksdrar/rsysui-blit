@@ -73,7 +73,7 @@ fn main() {
             };
             let graphics = wgpu::Backend::new(text, config).alpha(AlphaPreference::PreMultiplied);
 
-            LayerWindow::new(DesktopContext::new(graphics)).size(
+            LayerWindow::new(DesktopContext::new(graphics).filter_pointer_motion(true)).size(
                 output
                     .logical_size
                     .as_ref()

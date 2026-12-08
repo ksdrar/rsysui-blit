@@ -77,14 +77,17 @@ fn main() {
                 FontFamilyName::named("RecMonoLinear Nerd Font Propo"),
             ];
 
-            let text = text.font(FontId::default(), families);
+            let text = text.font(FontId::default(), families).font(
+                FontId(1),
+                [FontFamilyName::named("RecMonoLinear Nerd Font Propo")],
+            );
             let config = wgpu::Config {
                 clear_color: Color::TRANSPARENT,
                 ..wgpu::Config::default()
             };
             let graphics = wgpu::Backend::new(text, config).alpha(AlphaPreference::PreMultiplied);
 
-            LayerWindow::new(DesktopContext::new(graphics))
+            LayerWindow::new(DesktopContext::new(graphics).filter_pointer_motion(true))
                 .size(width, INPUT_HEIGHT)
                 .margin(Margin {
                     top,
@@ -228,7 +231,7 @@ impl Application for App {
         let height = if rows.is_empty() {
             INPUT_HEIGHT as f32
         } else {
-            (INPUT_HEIGHT as f32 + list_height).min(max_height as f32)
+            (INPUT_HEIGHT as f32 + list_height + 8.0).min(max_height as f32)
         } as u32;
 
         let width = self.layer_size.0.max(1) as f32;
@@ -301,37 +304,53 @@ impl Application for App {
                 .iter()
                 .position(|row| matches!(row, VisualRow::Entry { flat, .. } if *flat == selected))
             {
-                let (first, within) = self.scroll.position();
-                let viewport = height as f32 - INPUT_HEIGHT as f32;
+                if target + 1 == rows.len() {
+                    let viewport = height as f32 - INPUT_HEIGHT as f32 - 8.0;
+                    let (first, within) = self.scroll.position();
+                    let current: f32 = rows[..first.min(rows.len())]
+                        .iter()
+                        .map(row_height)
+                        .sum::<f32>()
+                        + within;
+                    let total: f32 = rows.iter().map(row_height).sum();
+                    let delta = (total - viewport).max(0.0) - current;
 
-                // only rows that are entirely inside the viewport count as visible
-                let mut remaining = viewport;
-                let mut offset = within;
-                let mut last: Option<usize> = None;
-                let mut index = first;
+                    if delta > 0.0 {
+                        self.scroll.scroll_by(delta);
+                    }
+                } else {
+                    let (first, within) = self.scroll.position();
+                    let viewport = height as f32 - INPUT_HEIGHT as f32 - 8.0;
 
-                while index < rows.len() {
-                    let extent = row_height(&rows[index]);
-                    let visible = (extent - offset).max(0.0);
-                    let fully = offset == 0.0 && visible <= remaining;
+                    // only rows that are entirely inside the viewport count as visible
+                    let mut remaining = viewport;
+                    let mut offset = within;
+                    let mut last: Option<usize> = None;
+                    let mut index = first;
 
-                    if !fully {
-                        break;
+                    while index < rows.len() {
+                        let extent = row_height(&rows[index]);
+                        let visible = (extent - offset).max(0.0);
+                        let fully = offset == 0.0 && visible <= remaining;
+
+                        if !fully {
+                            break;
+                        }
+
+                        remaining -= visible;
+                        last = Some(index);
+                        index += 1;
+                        offset = 0.0;
                     }
 
-                    remaining -= visible;
-                    last = Some(index);
-                    index += 1;
-                    offset = 0.0;
-                }
+                    let visible = target >= first && last.is_some_and(|last| target <= last);
 
-                let visible = target >= first && last.is_some_and(|last| target <= last);
+                    if !visible {
+                        // the first entry brings its group header back into view
+                        let scroll_target = if target <= 1 { 0 } else { target };
 
-                if !visible {
-                    // the first entry brings its group header back into view
-                    let scroll_target = if target <= 1 { 0 } else { target };
-
-                    self.scroll.scroll_to(scroll_target, 0.0);
+                        self.scroll.scroll_to(scroll_target, 0.0);
+                    }
                 }
             }
         }
@@ -372,6 +391,11 @@ impl Application for App {
                 }
             }
         }
+
+        container
+            .child()
+            .item(flex::item().height(8.0))
+            .insert(Rectangle::new().background(Color::TRANSPARENT));
 
         if let Some(index) = clicked {
             self.execute_index(&mut container, index);
@@ -770,7 +794,7 @@ fn build_group(ui: Ui<'_, Context>, name: &str) {
         Text::new(name).style(
             TextStyle::new()
                 .size(12.0)
-                .weight(700)
+                .weight(600)
                 .color(SETTINGS.colors.outline),
         ),
     );
@@ -789,12 +813,8 @@ fn build_entry(
             min: Size::new(0.0, 40.0),
             max: Size::new(f32::INFINITY, 40.0),
         })
-        .layout(
-            flex::row()
-                .align(Align::Center)
-                .justify(Justify::SpaceBetween),
-        )
-        .pad(Sides::x(16.0));
+        .layout(flex::row().align(Align::Center))
+        .pad(Sides::x(8.0));
 
     let scale = ui
         .context_mut()
@@ -813,8 +833,20 @@ fn build_entry(
 
     let press = ui.interact(interact::press());
 
+    // the background is inset 8 from the row; 8 of padding here plus 8 outside
+    // keeps the content at 16
+    let mut content = ui
+        .child()
+        .item(flex::item().grow())
+        .layout(
+            flex::row()
+                .align(Align::Center)
+                .justify(Justify::SpaceBetween),
+        )
+        .pad(Sides::x(8.0));
+
     if selected {
-        ui.insert(
+        content.insert(
             Rectangle::new()
                 .background(Fill::Solid(SETTINGS.colors.foreground.with_alpha(38)))
                 .radius(BorderRadius::all(4.0)),
@@ -822,7 +854,7 @@ fn build_entry(
     }
 
     {
-        let mut left = ui
+        let mut left = content
             .child()
             .item(flex::item().grow())
             .layout(flex::row().align(Align::Center).gap(8.0));
@@ -857,6 +889,7 @@ fn build_entry(
         left.child().insert(
             Text::new(&row.label).style(
                 TextStyle::new()
+                    .font(FontId(if row.monospace { 1 } else { 0 }))
                     .size(14.0)
                     .color(SETTINGS.colors.foreground),
             ),
@@ -866,7 +899,7 @@ fn build_entry(
     if flat < 10 {
         let number = if flat == 9 { 0 } else { flat + 1 };
 
-        let mut hint = ui
+        let mut hint = content
             .child()
             .item(flex::item())
             .layout(flex::row().align(Align::Center).justify(Justify::Center))

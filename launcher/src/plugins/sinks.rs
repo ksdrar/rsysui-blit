@@ -100,10 +100,11 @@ impl Plugin for SinksPlugin {
         Row {
             icon: None,
             icon_placeholder: false,
+            monospace: false,
             label: format!(
                 "{}{}",
                 if sink.node_name == self.default_sink {
-                    "󰐊 "
+                    "󰐊  "
                 } else {
                     ""
                 },

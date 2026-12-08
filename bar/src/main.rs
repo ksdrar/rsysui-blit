@@ -44,7 +44,7 @@ fn main() {
     widgets::time::run_background_thread();
 
     blit_desktop::layer::run_layer_multi::<App, _>(LayerMultiConfig {
-        namespace: "rsysui-blit".into(),
+        namespace: "ksdrar.bar".into(),
         layer: Layer::Bottom,
         anchor: LayerAnchor::TOP | LayerAnchor::LEFT | LayerAnchor::RIGHT,
         size: (0, 0),

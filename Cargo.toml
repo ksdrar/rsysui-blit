@@ -1,11 +1,12 @@
 [workspace]
 resolver = "3"
-members = ["common", "bar", "overlays"]
+members = ["common", "bar", "overlays", "launcher"]
 
 [workspace.dependencies]
 blit-ui = { path = "../blit/blit" }
 blit-gui = { path = "../blit/gui" }
 blit-widget = { path = "../blit/widget" }
+blit-gui-widget = { path = "../blit/gui/widget" }
 blit-desktop = { path = "../blit/desktop", features = ["layer-shell"] }
 blit-text-parley = { path = "../blit/gui/text-parley" }
 nestify = "0.3.3"

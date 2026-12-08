@@ -55,7 +55,7 @@ fn indicator_size(indicator: &Indicator) -> (u32, u32) {
 
 fn main() {
     blit_desktop::layer::run_layer::<App, _>(LayerConfig {
-        namespace: "rsysui-overlays".into(),
+        namespace: "ksdrar.overlays".into(),
         layer: Layer::Overlay,
         anchor: LayerAnchor::BOTTOM | LayerAnchor::LEFT,
         size: (0, 0),

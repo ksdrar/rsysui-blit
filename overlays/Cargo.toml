@@ -12,4 +12,5 @@ blit-desktop = { workspace = true }
 blit-text-parley = { workspace = true }
 saphyr = { workspace = true }
 nestify = { workspace = true }
-chrono = "0.4.45"
+smol = "2"
+zbus = "6"

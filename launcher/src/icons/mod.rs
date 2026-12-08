@@ -20,20 +20,20 @@ pub enum Icon {
     Svg(String),
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 enum DirectoryType {
     Scalable,
     Fixed,
     Threshold,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Theme {
     parents: Vec<Theme>,
     dirs: Vec<ThemeDir>,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 struct ThemeDir {
     scale: usize,
     size: usize,
@@ -44,8 +44,12 @@ struct ThemeDir {
     children: HashMap<String, Icon>,
 }
 
+const CACHE_VERSION: u32 = 1;
+
 #[derive(Serialize, Deserialize)]
 struct Cache {
+    version: u32,
+    theme_name: String,
     theme: Theme,
     themeless_icons: HashMap<String, Icon>,
     last_modified: HashMap<String, u64>,
@@ -81,24 +85,44 @@ static XDG_DATA_DIRS: LazyLock<Vec<String>> = LazyLock::new(|| {
 
 fn cache_file() -> String {
     format!(
-        "{}/.cache/ksdrar.launcher/icons",
+        "{}/.cache/ksdrar.launcher.icons",
         std::env::var("HOME").expect("$HOME is not defined")
     )
 }
 
-fn get_themeless_dir_mtimes() -> HashMap<String, u64> {
-    let mut mtimes = HashMap::new();
+/// newest modification time of `path` and its directories, up to `depth` levels down
+fn latest_mtime(path: &Path, depth: u32) -> Option<u64> {
+    let metadata = fs::metadata(path).ok()?;
 
-    for dir in XDG_DATA_DIRS.iter() {
-        if let Ok(metadata) = fs::metadata(dir)
-            && let Ok(modified) = metadata.modified()
-            && let Ok(duration) = modified.duration_since(UNIX_EPOCH)
-        {
-            mtimes.insert(dir.clone(), duration.as_secs());
+    let mut latest = metadata
+        .modified()
+        .ok()?
+        .duration_since(UNIX_EPOCH)
+        .ok()?
+        .as_secs();
+
+    if depth > 0 && metadata.is_dir() {
+        for entry in fs::read_dir(path).ok()?.flatten() {
+            let Ok(file_type) = entry.file_type() else {
+                continue;
+            };
+
+            if file_type.is_dir()
+                && let Some(mtime) = latest_mtime(&entry.path(), depth - 1)
+            {
+                latest = latest.max(mtime);
+            }
         }
     }
 
-    mtimes
+    Some(latest)
+}
+
+fn data_dir_mtimes() -> HashMap<String, u64> {
+    XDG_DATA_DIRS
+        .iter()
+        .filter_map(|dir| latest_mtime(Path::new(dir), 3).map(|mtime| (dir.clone(), mtime)))
+        .collect()
 }
 
 fn parse_themeless_icons() -> HashMap<String, Icon> {
@@ -130,22 +154,53 @@ fn parse_themeless_icons() -> HashMap<String, Icon> {
     results
 }
 
+#[derive(Default)]
+struct ThemeCtx {
+    memo: HashMap<String, Option<Theme>>,
+    visiting: HashSet<String>,
+}
+
 fn parse_theme(theme: &str) -> Option<Theme> {
+    parse_theme_with(theme, &mut ThemeCtx::default())
+}
+
+fn parse_theme_with(theme: &str, ctx: &mut ThemeCtx) -> Option<Theme> {
+    if let Some(cached) = ctx.memo.get(theme) {
+        return cached.clone();
+    }
+
+    // a cycle in Inherits would otherwise recurse forever
+    if !ctx.visiting.insert(theme.to_string()) {
+        return None;
+    }
+
+    let mut merged: Option<Theme> = None;
+
     for data_dir in XDG_DATA_DIRS.iter() {
         let path = format!("{}/{}/index.theme", data_dir, theme);
 
         if let Ok(theme_file) = std::fs::read_to_string(&path) {
-            return parse_theme_helper(&path[0..path.len() - 12], &theme_file);
+            let theme_path = &path[0..path.len() - 12];
+
+            if let Some(theme) = parse_theme_helper(theme_path, &theme_file, ctx) {
+                match &mut merged {
+                    Some(merged) => merged.dirs.extend(theme.dirs),
+                    None => merged = Some(theme),
+                }
+            }
         }
     }
 
-    None
+    ctx.visiting.remove(theme);
+    ctx.memo.insert(theme.to_string(), merged.clone());
+
+    merged
 }
 
 static THEME_INDEX_FILE: LazyLock<Mutex<HashMap<String, String>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
-fn parse_parent_theme(theme: &str) -> Vec<Theme> {
+fn parse_parent_theme(theme: &str, ctx: &mut ThemeCtx) -> Vec<Theme> {
     let mut results = Vec::new();
 
     let theme_file = 'blk: {
@@ -175,7 +230,7 @@ fn parse_parent_theme(theme: &str) -> Vec<Theme> {
     for data_dir in XDG_DATA_DIRS.iter() {
         let path = format!("{}/{}", data_dir, theme);
 
-        if let Some(theme) = parse_theme_helper(&path, &theme_file) {
+        if let Some(theme) = parse_theme_helper(&path, &theme_file, ctx) {
             results.push(theme);
         }
     }
@@ -183,7 +238,7 @@ fn parse_parent_theme(theme: &str) -> Vec<Theme> {
     results
 }
 
-fn parse_theme_helper(theme_path: &str, theme_file: &str) -> Option<Theme> {
+fn parse_theme_helper(theme_path: &str, theme_file: &str, ctx: &mut ThemeCtx) -> Option<Theme> {
     let mut parents: Vec<Theme> = Vec::new();
     let mut dirs: HashSet<&str> = HashSet::new();
     let mut theme_dirs: Vec<ThemeDir> = Vec::new();
@@ -209,7 +264,10 @@ fn parse_theme_helper(theme_path: &str, theme_file: &str) -> Option<Theme> {
                                 p.push("hicolor");
                             }
 
-                            parents = p.iter().flat_map(|it| parse_parent_theme(it)).collect()
+                            parents = p
+                                .iter()
+                                .flat_map(|it| parse_parent_theme(it, ctx))
+                                .collect()
                         }
                         "Directories" => {
                             for dir in value.split(",") {
@@ -296,7 +354,12 @@ fn parse_theme_helper(theme_path: &str, theme_file: &str) -> Option<Theme> {
                     match result {
                         (None, _) => {}
                         (Some(icon), Some(name)) => {
-                            theme_dir.children.insert(name.to_string(), icon);
+                            let keep_existing =
+                                matches!(theme_dir.children.get(name), Some(Icon::Svg(_)));
+
+                            if !keep_existing {
+                                theme_dir.children.insert(name.to_string(), icon);
+                            }
                         }
                         _ => {}
                     }
@@ -393,7 +456,8 @@ fn directory_matches_size(dir: &ThemeDir, icon_size: usize, icon_scale: usize) -
         DirectoryType::Fixed => dir.size == icon_size,
         DirectoryType::Scalable => dir.min_size <= icon_size && icon_size <= dir.max_size,
         DirectoryType::Threshold => {
-            dir.size - dir.threshold <= icon_size && icon_size <= dir.size + dir.threshold
+            dir.size.saturating_sub(dir.threshold) <= icon_size
+                && icon_size <= dir.size.saturating_add(dir.threshold)
         }
     }
 }
@@ -411,10 +475,10 @@ fn directory_size_distance(dir: &ThemeDir, icon_size: usize, icon_scale: usize) 
             }
         }
         DirectoryType::Threshold => {
-            if icon_size * icon_scale < (dir.size - dir.threshold) * dir.scale {
+            if icon_size * icon_scale < dir.size.saturating_sub(dir.threshold) * dir.scale {
                 dir.min_size * dir.scale - icon_size * icon_scale
-            } else if icon_size * icon_size > (dir.size + dir.threshold) * dir.scale {
-                icon_size * icon_size - dir.max_size * dir.scale
+            } else if icon_size * icon_scale > dir.size.saturating_add(dir.threshold) * dir.scale {
+                icon_size * icon_scale - dir.max_size * dir.scale
             } else {
                 0
             }
@@ -435,19 +499,17 @@ pub fn icon_type_from_path(path: &Path) -> (Option<Icon>, Option<&str>) {
         return (None, None);
     }
 
+    let Some(path_str) = path.to_str() else {
+        return (None, None);
+    };
+
     let extension = &file_name[file_name.len() - 4..];
     let file_name = &file_name[..file_name.len() - 4];
 
     if extension == ".png" {
-        return (
-            Some(Icon::Png(path.to_str().unwrap().to_string())),
-            Some(file_name),
-        );
+        return (Some(Icon::Png(path_str.to_string())), Some(file_name));
     } else if extension == ".svg" {
-        return (
-            Some(Icon::Svg(path.to_str().unwrap().to_string())),
-            Some(file_name),
-        );
+        return (Some(Icon::Svg(path_str.to_string())), Some(file_name));
     }
 
     (None, None)
@@ -457,12 +519,17 @@ pub fn icon_from_path(path: &Path) -> Option<Icon> {
     icon_type_from_path(path).0
 }
 
-pub fn find(icon: &str, size: usize) -> Option<Icon> {
-    static ICONS: LazyLock<(Theme, HashMap<String, Icon>)> = LazyLock::new(init_icons);
+static ICONS: LazyLock<(Theme, HashMap<String, Icon>)> = LazyLock::new(init_icons);
 
+/// parses the icon theme now instead of on the first lookup
+pub fn init() {
+    _ = &*ICONS;
+}
+
+pub fn find(icon: &str, size: usize, scale: usize) -> Option<Icon> {
     let (theme, themeless_icons) = &*ICONS;
 
-    find_icon(icon, size, 1, theme, themeless_icons).cloned()
+    find_icon(icon, size, scale, theme, themeless_icons).cloned()
 }
 
 fn init_icons() -> (Theme, HashMap<String, Icon>) {
@@ -472,39 +539,18 @@ fn init_icons() -> (Theme, HashMap<String, Icon>) {
         .ok()
         .and_then(|data| postcard::from_bytes(&data).ok());
 
-    let current_dirs: HashMap<String, u64> = XDG_DATA_DIRS
-        .iter()
-        .flat_map(|base_dir| {
-            let base = base_dir.clone();
-            fs::read_dir(&base).into_iter().flat_map(|entries| {
-                entries.filter_map(move |entry| {
-                    entry.ok().and_then(|e| {
-                        let path = e.path();
-                        if path.is_dir() {
-                            e.metadata()
-                                .and_then(|m| m.modified())
-                                .ok()
-                                .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
-                                .map(|duration| {
-                                    (path.to_string_lossy().into_owned(), duration.as_secs())
-                                })
-                        } else {
-                            None
-                        }
-                    })
-                })
-            })
-        })
-        .collect();
-
-    let current_themeless_dirs = get_themeless_dir_mtimes();
+    let current_dirs = data_dir_mtimes();
+    let current_themeless_dirs = current_dirs.clone();
 
     let should_recreate_cache = cached_data.as_ref().is_none_or(|it| {
-        it.last_modified != current_dirs || it.themeless_dirs_modified != current_themeless_dirs
+        it.version != CACHE_VERSION
+            || it.theme_name != SETTINGS.icon_theme
+            || it.last_modified != current_dirs
+            || it.themeless_dirs_modified != current_themeless_dirs
     });
 
     let cache = if should_recreate_cache {
-        println!("Recreating icons cache");
+        println!("[launcher:icons] cache miss");
 
         let theme = parse_theme(&SETTINGS.icon_theme).unwrap_or_else(|| {
             parse_theme("hicolor").unwrap_or(Theme {
@@ -516,6 +562,8 @@ fn init_icons() -> (Theme, HashMap<String, Icon>) {
         let themeless_icons = parse_themeless_icons();
 
         let cache = Cache {
+            version: CACHE_VERSION,
+            theme_name: SETTINGS.icon_theme.clone(),
             theme,
             themeless_icons,
             last_modified: current_dirs,
@@ -532,10 +580,44 @@ fn init_icons() -> (Theme, HashMap<String, Icon>) {
 
         cache
     } else {
-        println!("Reusing icons cache");
+        println!("[launcher:hit] cache hit");
 
         cached_data.unwrap()
     };
 
     (cache.theme, cache.themeless_icons)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{DirectoryType, ThemeDir, directory_matches_size, directory_size_distance};
+    use std::collections::HashMap;
+
+    fn theme_dir(size: usize, threshold: usize) -> ThemeDir {
+        ThemeDir {
+            scale: 1,
+            size,
+            max_size: size,
+            min_size: size,
+            threshold,
+            dir_type: DirectoryType::Threshold,
+            children: HashMap::new(),
+        }
+    }
+
+    #[test]
+    fn threshold_larger_than_size_does_not_underflow() {
+        let dir = theme_dir(1, 2);
+
+        let _ = directory_matches_size(&dir, 4, 1);
+        let _ = directory_size_distance(&dir, 4, 1);
+    }
+
+    #[test]
+    fn threshold_distance_uses_the_scaled_icon_size() {
+        let dir = theme_dir(10, 2);
+
+        // 30 is above 10 + 2, so the distance is 30 - 10, not 30 * 30 - 10
+        assert_eq!(directory_size_distance(&dir, 30, 1), 20);
+    }
 }

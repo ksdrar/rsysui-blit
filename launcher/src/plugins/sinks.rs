@@ -91,7 +91,7 @@ impl Plugin for SinksPlugin {
         ExecuteResult::None
     }
 
-    fn row(&self, entry: Entry, _icon_size: usize) -> Row {
+    fn row(&self, entry: Entry, _icon_scale: usize) -> Row {
         let sink = match entry {
             Entry::Single => unreachable!(),
             Entry::Indexed(i) => &self.sinks[i],

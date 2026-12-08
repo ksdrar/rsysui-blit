@@ -168,7 +168,7 @@ impl Plugin for ShellPlugin {
         }
     }
 
-    fn row(&self, entry: Entry, _icon_size: usize) -> Row {
+    fn row(&self, entry: Entry, _icon_scale: usize) -> Row {
         let command = match entry {
             Entry::Single => &self.new_command,
             Entry::Indexed(i) => &self.last_commands[i],

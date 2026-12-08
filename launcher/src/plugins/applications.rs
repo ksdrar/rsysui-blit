@@ -24,19 +24,11 @@ pub struct CachedApp {
     times_opened: usize,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 struct BinaryHeapEntry {
     score: u32,
     times_opened: usize,
     index: usize,
-}
-
-impl Eq for BinaryHeapEntry {}
-
-impl PartialEq for BinaryHeapEntry {
-    fn eq(&self, other: &Self) -> bool {
-        self.score == other.score && self.times_opened == other.times_opened
-    }
 }
 
 impl PartialOrd for BinaryHeapEntry {
@@ -50,6 +42,7 @@ impl Ord for BinaryHeapEntry {
         self.score
             .cmp(&other.score)
             .then(self.times_opened.cmp(&other.times_opened))
+            .then(self.index.cmp(&other.index))
     }
 }
 
@@ -118,26 +111,11 @@ impl Plugin for ApplicationsPlugin {
             }
         }
 
-        let mut top_matches: Vec<BinaryHeapEntry> = self
-            .binary_heap
-            .clone()
+        let top_matches: Vec<BinaryHeapEntry> = std::mem::take(&mut self.binary_heap)
             .into_sorted_vec()
             .into_iter()
-            .map(|Reverse(x)| x)
+            .map(|Reverse(entry)| entry)
             .collect();
-
-        top_matches.sort_by(|entry_a, entry_b| {
-            entry_b
-                .score
-                .cmp(&entry_a.score)
-                .then_with(|| entry_b.times_opened.cmp(&entry_a.times_opened))
-                .then_with(|| {
-                    self.cache.apps[entry_a.index]
-                        .app
-                        .name
-                        .cmp(&self.cache.apps[entry_b.index].app.name)
-                })
-        });
 
         if top_matches.is_empty() {
             Vec::new()
@@ -164,7 +142,9 @@ impl Plugin for ApplicationsPlugin {
                 let app = &self.cache.apps[index].app;
 
                 if app.terminal {
-                    _ = cmd!("kitty", &app.exec).spawn();
+                    let terminal = std::env::var("TERMINAL").unwrap_or_else(|_| "kitty".into());
+
+                    _ = cmd!(terminal, &app.exec).spawn();
                 } else {
                     _ = cmd!("/usr/bin/sh", "-c", &app.exec)
                         .stdin(Stdio::null())
@@ -183,7 +163,7 @@ impl Plugin for ApplicationsPlugin {
         ExecuteResult::None
     }
 
-    fn row(&self, entry: Entry, icon_size: usize) -> Row {
+    fn row(&self, entry: Entry, icon_scale: usize) -> Row {
         let app = match entry {
             Entry::Indexed(index) => &self.cache.apps[index].app,
             _ => unreachable!(),
@@ -193,7 +173,7 @@ impl Plugin for ApplicationsPlugin {
             if icon.contains('/') {
                 icons::icon_from_path(std::path::Path::new(icon))
             } else {
-                icons::find(icon, icon_size)
+                icons::find(icon, 20, icon_scale)
             }
         });
 
@@ -226,6 +206,7 @@ mod read_applications {
     pub struct Cache {
         pub apps: Vec<CachedApp>,
         last_modified: Vec<(String, u64)>,
+        desktop_files: Vec<(String, u64)>,
     }
 
     impl Cache {
@@ -278,9 +259,11 @@ mod read_applications {
             })
             .collect::<Vec<_>>();
 
-        let should_recreate_cache = cached_data
-            .as_ref()
-            .is_none_or(|cache| cache.last_modified != current_dirs);
+        let current_desktop_files = desktop_file_mtimes(&data_dirs);
+
+        let should_recreate_cache = cached_data.as_ref().is_none_or(|cache| {
+            cache.last_modified != current_dirs || cache.desktop_files != current_desktop_files
+        });
 
         if should_recreate_cache {
             println!("[launcher:applications] cache miss");
@@ -304,6 +287,7 @@ mod read_applications {
                     })
                     .collect(),
                 last_modified: current_dirs,
+                desktop_files: current_desktop_files,
             };
 
             cache.save();
@@ -316,6 +300,40 @@ mod read_applications {
         }
     }
 
+    fn desktop_file_mtimes(data_dirs: &[String]) -> Vec<(String, u64)> {
+        let mut files = Vec::new();
+
+        for dir in data_dirs {
+            let Ok(entries) = std::fs::read_dir(dir) else {
+                continue;
+            };
+
+            for entry in entries.flatten() {
+                let path = entry.path();
+
+                if path
+                    .extension()
+                    .is_none_or(|extension| extension != "desktop")
+                {
+                    continue;
+                }
+
+                let modified = std::fs::metadata(&path)
+                    .and_then(|metadata| metadata.modified())
+                    .ok()
+                    .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
+                    .map(|duration| duration.as_secs())
+                    .unwrap_or(0);
+
+                files.push((path.to_string_lossy().into_owned(), modified));
+            }
+        }
+
+        files.sort();
+
+        files
+    }
+
     fn get_applications(data_dirs: &[String]) -> Vec<App> {
         let mut buf = String::with_capacity(8192);
         let mut apps: HashMap<String, App> = HashMap::with_capacity(100);
@@ -324,7 +342,11 @@ mod read_applications {
             add_entries_from_dir(&mut buf, &mut apps, dir);
         }
 
-        apps.into_values().collect::<Vec<App>>()
+        let mut apps = apps.into_values().collect::<Vec<App>>();
+
+        apps.sort_by(|a, b| a.name.cmp(&b.name));
+
+        apps
     }
 
     fn add_entries_from_dir(buf: &mut String, map: &mut HashMap<String, App>, path: &str) {
@@ -376,7 +398,7 @@ mod read_applications {
                     if let Some((key, value)) =
                         line.split_once("=").map(|(a, b)| (a.trim(), b.trim()))
                     {
-                        if key == "NoDisplay" && value == "true" {
+                        if (key == "NoDisplay" || key == "Hidden") && value == "true" {
                             return None;
                         }
 
@@ -393,12 +415,17 @@ mod read_applications {
                                 let mut chars = value.chars().peekable();
 
                                 while let Some(char) = chars.next() {
-                                    let next = chars.peek();
-
-                                    if char == '%'
-                                        && next.is_some_and(|it| FIELD_CODE_LIST.contains(it))
-                                    {
-                                        chars.next();
+                                    if char == '%' {
+                                        match chars.peek().copied() {
+                                            Some('%') => {
+                                                chars.next();
+                                                result.push('%');
+                                            }
+                                            Some(code) if FIELD_CODE_LIST.contains(&code) => {
+                                                chars.next();
+                                            }
+                                            _ => result.push('%'),
+                                        }
                                     } else {
                                         result.push(char);
                                     }
@@ -455,5 +482,27 @@ mod read_applications {
             terminal,
             keywords,
         })
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::{App, parse_desktop_entry};
+
+        fn parse(contents: &str) -> Option<App> {
+            parse_desktop_entry(&mut contents.lines())
+        }
+
+        #[test]
+        fn exec_keeps_literal_percent_and_drops_field_codes() {
+            let app = parse("[Desktop Entry]\nName=Test\nExec=echo 100%% %f\n").unwrap();
+
+            assert_eq!(app.exec.trim_end(), "echo 100%");
+        }
+
+        #[test]
+        fn hidden_and_nodisplay_entries_are_skipped() {
+            assert!(parse("[Desktop Entry]\nName=Test\nExec=run\nHidden=true\n").is_none());
+            assert!(parse("[Desktop Entry]\nName=Test\nExec=run\nNoDisplay=true\n").is_none());
+        }
     }
 }

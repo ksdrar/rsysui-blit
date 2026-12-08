@@ -64,7 +64,7 @@ pub trait Plugin: Send + Sync {
 
     fn handle_entry_with_combo_key(&mut self, entry: Entry, combo_key: ComboKey) -> ExecuteResult;
 
-    fn row(&self, entry: Entry, icon_size: usize) -> Row;
+    fn row(&self, entry: Entry, icon_scale: usize) -> Row;
 
     fn refresh(&mut self);
 }

@@ -56,6 +56,8 @@ fn main() {
         return;
     };
 
+    icons::init();
+
     blit_desktop::layer::run_layer::<App, _>(LayerConfig {
         namespace: "ksdrar.launcher".into(),
         layer: Layer::Overlay,
@@ -98,6 +100,16 @@ fn main() {
         },
     })
     .unwrap();
+}
+
+/// the real scale factor can be fractional, so round it up for rasterization
+fn output_scale(output: &blit_desktop::layer::LayerOutput) -> u32 {
+    match output.logical_size {
+        Some((width, _)) if width > 0 => (output.physical_size.0 as f32 / width as f32)
+            .ceil()
+            .max(1.0) as u32,
+        _ => output.scale.max(1) as u32,
+    }
 }
 
 fn output_size(output: &blit_desktop::layer::LayerOutput) -> (u32, u32) {
@@ -585,31 +597,39 @@ fn run_icon_worker(
                 let mut seen = HashSet::new();
                 batch.retain(|key| seen.insert(key.clone()));
 
-                let workers = std::thread::available_parallelism()
-                    .map(|it| it.get())
-                    .unwrap_or(1);
-                let chunk = batch.len().div_ceil(workers).max(1);
-                let decoded = Mutex::new(Vec::new());
+                if batch.len() == 1 {
+                    let key = &batch[0];
 
-                std::thread::scope(|scope| {
-                    for chunk in batch.chunks(chunk) {
-                        let decoded = &decoded;
-
-                        scope.spawn(move || {
-                            let mut local = Vec::with_capacity(chunk.len());
-
-                            for key in chunk {
-                                if let Some(image) = crate::icons::decode(&key.icon, key.size) {
-                                    local.push((key.clone(), image));
-                                }
-                            }
-
-                            decoded.lock().unwrap().extend(local);
-                        });
+                    if let Some(image) = crate::icons::decode(&key.icon, key.size) {
+                        data.lock().unwrap().insert(key.clone(), image);
                     }
-                });
+                } else {
+                    let workers = std::thread::available_parallelism()
+                        .map(|it| it.get())
+                        .unwrap_or(1);
+                    let chunk = batch.len().div_ceil(workers).max(1);
+                    let decoded = Mutex::new(Vec::new());
 
-                data.lock().unwrap().extend(decoded.into_inner().unwrap());
+                    std::thread::scope(|scope| {
+                        for chunk in batch.chunks(chunk) {
+                            let decoded = &decoded;
+
+                            scope.spawn(move || {
+                                let mut local = Vec::with_capacity(chunk.len());
+
+                                for key in chunk {
+                                    if let Some(image) = crate::icons::decode(&key.icon, key.size) {
+                                        local.push((key.clone(), image));
+                                    }
+                                }
+
+                                decoded.lock().unwrap().extend(local);
+                            });
+                        }
+                    });
+
+                    data.lock().unwrap().extend(decoded.into_inner().unwrap());
+                }
 
                 _ = proxy.send_event(());
             }
@@ -820,7 +840,7 @@ fn build_entry(
         .context_mut()
         .layer()
         .and_then(|layer| layer.output())
-        .map(|output| output.scale.max(1) as u32)
+        .map(output_scale)
         .unwrap_or(1);
 
     let icon_size = 20 * scale;
@@ -828,7 +848,7 @@ fn build_entry(
     let row = {
         let plugin = plugin.lock().unwrap();
 
-        plugin.row(entry, icon_size as usize)
+        plugin.row(entry, scale as usize)
     };
 
     let press = ui.interact(interact::press());

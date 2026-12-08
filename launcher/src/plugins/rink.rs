@@ -40,7 +40,7 @@ impl Plugin for RinkPlugin {
         ExecuteResult::None
     }
 
-    fn row(&self, _: Entry, _icon_size: usize) -> Row {
+    fn row(&self, _: Entry, _icon_scale: usize) -> Row {
         Row {
             icon: None,
             label: self.result.clone(),

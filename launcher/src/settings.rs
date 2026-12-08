@@ -45,7 +45,7 @@ fn init_settings() -> Settings {
                 history_path: format!("{}/.local/state/ksdrar.launcher/shell.history", home()),
             },
             applications: Applications {
-                cache_path: format!("{}/.cache/ksdrar.launcher.applications.bin", home()),
+                cache_path: format!("{}/.cache/ksdrar.launcher.applications", home()),
             },
             custom_commands: Vec::new(),
         },

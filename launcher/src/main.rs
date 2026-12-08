@@ -20,7 +20,7 @@ use blit_gui::{
     image::{Image, ImageData, ImageFit, ImageHandle},
     rectangle::Rectangle,
     style::{Border, BorderRadius, Fill},
-    text::{FontId, Text, TextStyle},
+    text::{FontId, Text, TextOptions, TextOverflow, TextStyle, VerticalAlign},
 };
 use blit_gui_widget::text_input::{Edit, TextInput, TextInputState, default_keymap};
 use blit_text_parley::parley::FontFamilyName;
@@ -906,44 +906,55 @@ fn build_entry(
             }
         }
 
-        left.child().insert(
-            Text::new(&row.label).style(
-                TextStyle::new()
-                    .font(FontId(if row.monospace { 1 } else { 0 }))
-                    .size(14.0)
-                    .color(SETTINGS.colors.foreground),
-            ),
+        left.child().item(flex::item().grow()).insert(
+            Text::new(&row.label)
+                .style(
+                    TextStyle::new()
+                        .font(FontId(if row.monospace { 1 } else { 0 }))
+                        .size(14.0)
+                        .color(SETTINGS.colors.foreground),
+                )
+                .options(
+                    TextOptions::new()
+                        .max_lines(1)
+                        .overflow(TextOverflow::Ellipsis)
+                        .vertical_align(VerticalAlign::Center),
+                ),
         );
     }
 
-    if flat < 10 {
-        let number = if flat == 9 { 0 } else { flat + 1 };
+    // always reserve the hint space so the label width limit does not depend on it
+    let visible = flat < 10;
+    let number = if flat == 9 { 0 } else { flat + 1 };
 
-        let mut hint = content
-            .child()
-            .item(flex::item())
-            .layout(flex::row().align(Align::Center).justify(Justify::Center))
-            .pad(Sides::xy(6.0, 2.0));
+    let mut hint = content
+        .child()
+        .item(flex::item())
+        .layout(flex::row().align(Align::Center).justify(Justify::Center))
+        .pad(Sides::xy(6.0, 2.0));
 
-        hint.insert(
-            Rectangle::new()
-                .border(Border::solid(
-                    1.0,
-                    SETTINGS.colors.foreground.with_alpha(48),
-                ))
-                .radius(BorderRadius::all(4.0)),
-        );
+    hint.insert(
+        Rectangle::new()
+            .border(Border::solid(
+                1.0,
+                if visible {
+                    SETTINGS.colors.foreground.with_alpha(48)
+                } else {
+                    Color::TRANSPARENT
+                },
+            ))
+            .radius(BorderRadius::all(4.0)),
+    );
 
-        let label = format!("Ctrl + {number}");
+    let label = format!("Ctrl + {number}");
 
-        hint.child().insert(
-            Text::new(&label).style(
-                TextStyle::new()
-                    .size(11.0)
-                    .color(SETTINGS.colors.foreground),
-            ),
-        );
-    }
+    hint.child().insert(
+        Text::new(&label).style(TextStyle::new().size(11.0).color(if visible {
+            SETTINGS.colors.foreground
+        } else {
+            Color::TRANSPARENT
+        })),
+    );
 
     press.clicked.then_some(flat)
 }

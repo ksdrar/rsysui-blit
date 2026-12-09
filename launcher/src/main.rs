@@ -10,8 +10,8 @@ use blit::{Constraints, KeyboardEvent, Sides, Size, Ui, input::Key};
 use blit_desktop::{
     Application, DesktopContext,
     layer::{
-        Anchor as LayerAnchor, KeyboardInteractivity, Layer, LayerConfig, Margin,
-        OutputLayerSettings, OutputSelector,
+        Anchor as LayerAnchor, InputRegion, KeyboardInteractivity, Layer, LayerConfig,
+        LayerSettingsOverrides, Margin, OutputSelector,
     },
     wgpu::{self, AlphaPreference},
 };
@@ -64,6 +64,7 @@ fn main() {
         anchor: LayerAnchor::TOP | LayerAnchor::LEFT,
         size: (0, 0),
         exclusive_zone: -1,
+        input_region: InputRegion::rect(0, 0, WIDTH as i32, INPUT_HEIGHT as i32),
         margin: Margin::default(),
         keyboard: KeyboardInteractivity::Exclusive,
         output: OutputSelector::Default,
@@ -93,17 +94,14 @@ fn main() {
             let width = WIDTH;
             let top = window_top(monitor_height);
 
-            let mut settings = OutputLayerSettings::default();
-
-            settings.size = Some((width, max_height(monitor_height)));
-            settings.margin = Some(Margin {
-                top,
-                right: 0,
-                bottom: 0,
-                left: ((monitor_width as i32 - width as i32) / 2).max(0),
-            });
-
-            settings
+            LayerSettingsOverrides::default()
+                .size(width, max_height(monitor_height))
+                .margin(Margin {
+                    top,
+                    right: 0,
+                    bottom: 0,
+                    left: ((monitor_width as i32 - width as i32) / 2).max(0),
+                })
         },
     })
     .unwrap();
@@ -187,6 +185,7 @@ struct App {
     scroll: ScrollListState<f32>,
     icons: IconStore,
     row_cache: RowCache,
+    input_region_height: u32,
     pending_scroll: bool,
 }
 
@@ -236,6 +235,7 @@ impl Application for App {
                 sender: icon_sender,
             },
             row_cache: RowCache::default(),
+            input_region_height: INPUT_HEIGHT,
             pending_scroll: false,
         }
     }
@@ -288,6 +288,8 @@ impl Application for App {
                 ))
                 .radius(BorderRadius::all(8.0)),
         );
+
+        self.update_input_region(&mut container, height);
 
         let input_state = &mut self.input;
 
@@ -447,6 +449,20 @@ impl Application for App {
 }
 
 impl App {
+    /// the surface is fixed at WIDTH x max height, but only the container at its top
+    /// (text field plus any rows) should receive pointer input; the rest passes through
+    fn update_input_region<S>(&mut self, ui: &mut Ui<'_, Context, S>, height: u32) {
+        if self.input_region_height == height {
+            return;
+        }
+
+        self.input_region_height = height;
+
+        if let Some(layer) = ui.context_mut().layer() {
+            layer.set_input_region(InputRegion::rect(0, 0, WIDTH as i32, height as i32));
+        }
+    }
+
     fn query(&mut self, text: String) {
         {
             let mut state = self.state.lock().unwrap();

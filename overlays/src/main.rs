@@ -2,8 +2,8 @@ use blit::{Sides, Ui, Widget};
 use blit_desktop::{
     Application, DesktopContext,
     layer::{
-        Anchor as LayerAnchor, KeyboardInteractivity, Layer, LayerConfig, LayerOverrides, Margin,
-        OutputLayerSettings, OutputSelector,
+        Anchor as LayerAnchor, KeyboardInteractivity, Layer, LayerConfig, LayerSettingsOverrides,
+        Margin, OutputSelector,
     },
     wgpu::{self, AlphaPreference},
 };
@@ -60,6 +60,7 @@ fn main() {
         anchor: LayerAnchor::BOTTOM | LayerAnchor::LEFT,
         size: (0, 0),
         exclusive_zone: -1,
+        input_region: blit_desktop::layer::InputRegion::All,
         margin: Margin::default(),
         keyboard: KeyboardInteractivity::None,
         output: OutputSelector::Default,
@@ -77,12 +78,9 @@ fn main() {
             DesktopContext::new(graphics).filter_pointer_motion(true)
         },
         output_settings: |output: &blit_desktop::layer::LayerOutput| {
-            let mut settings = OutputLayerSettings::default();
-
-            settings.size = Some((LEVELS_SIZE.0, LEVELS_SIZE.1));
-            settings.margin = Some(centered_margin(output_width(output), LEVELS_SIZE));
-
-            settings
+            LayerSettingsOverrides::default()
+                .size(LEVELS_SIZE.0, LEVELS_SIZE.1)
+                .margin(centered_margin(output_width(output), LEVELS_SIZE))
         },
     })
     .unwrap();
@@ -171,7 +169,7 @@ fn apply_layer(ui: &mut Ui<'_, Context>, prev: Option<Message>, current: Option<
             let monitor_width = layer.output().map(output_width).unwrap_or_default();
 
             layer.show_with(move |output| {
-                LayerOverrides::new()
+                LayerSettingsOverrides::default()
                     .size(size.0, size.1)
                     .margin(centered_margin(output_width(output), size))
             });

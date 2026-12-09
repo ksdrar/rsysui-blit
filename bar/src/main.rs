@@ -2,8 +2,8 @@ use blit::{Corners, Sides};
 use blit_desktop::{
     Application, DesktopContext,
     layer::{
-        Anchor as LayerAnchor, KeyboardInteractivity, Layer, LayerMultiConfig, Margin,
-        OutputLayerSettings, OutputSelector,
+        Anchor as LayerAnchor, KeyboardInteractivity, Layer, LayerMultiConfig,
+        LayerSettingsOverrides, Margin, OutputSelector,
     },
     wgpu::{self, AlphaPreference},
 };
@@ -49,6 +49,7 @@ fn main() {
         anchor: LayerAnchor::TOP | LayerAnchor::LEFT | LayerAnchor::RIGHT,
         size: (0, 32),
         exclusive_zone: 32,
+        input_region: blit_desktop::layer::InputRegion::All,
         margin: Margin {
             top: 8,
             right: 0,
@@ -72,11 +73,7 @@ fn main() {
             DesktopContext::new(graphics).filter_pointer_motion(true)
         },
         output_settings: |output: &blit_desktop::layer::LayerOutput| {
-            let mut settings = OutputLayerSettings::default();
-
-            settings.size = Some((output.logical_size.unwrap().0 as u32, 32));
-
-            settings
+            LayerSettingsOverrides::default().size(output.logical_size.unwrap().0 as u32, 32)
         },
     })
     .unwrap();

@@ -500,6 +500,7 @@ impl App {
             }
             ExecuteResult::RefreshWith(text) => {
                 self.input.set_value(&text);
+                self.input.move_to(text.len(), false);
 
                 _ = self.sender.send(Message::Input(text));
             }

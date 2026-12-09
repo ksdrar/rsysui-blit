@@ -1,7 +1,7 @@
 use std::{
     collections::{HashMap, HashSet},
     path::{Path, PathBuf},
-    sync::{LazyLock, Mutex},
+    sync::{Arc, LazyLock, Mutex},
 };
 
 use crate::settings::SETTINGS;
@@ -81,9 +81,9 @@ static THEME_DIRS: LazyLock<Vec<DirMeta>> = LazyLock::new(|| {
     dirs
 });
 
-type LookupKey = (String, usize, usize);
+type SizeKey = (usize, usize);
 
-static LOOKUP_CACHE: LazyLock<Mutex<HashMap<LookupKey, Option<Icon>>>> =
+static LOOKUP_CACHE: LazyLock<Mutex<HashMap<String, HashMap<SizeKey, Option<Arc<Icon>>>>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
 /// parses the theme index now instead of on the first lookup
@@ -91,10 +91,13 @@ pub fn init() {
     _ = &*THEME_DIRS;
 }
 
-pub fn find(icon: &str, size: usize, scale: usize) -> Option<Icon> {
-    let key = (icon.to_string(), size, scale);
-
-    if let Some(cached) = LOOKUP_CACHE.lock().unwrap().get(&key) {
+pub fn find(icon: &str, size: usize, scale: usize) -> Option<Arc<Icon>> {
+    if let Some(cached) = LOOKUP_CACHE
+        .lock()
+        .unwrap()
+        .get(icon)
+        .and_then(|sizes| sizes.get(&(size, scale)))
+    {
         return cached.clone();
     }
 
@@ -121,9 +124,15 @@ pub fn find(icon: &str, size: usize, scale: usize) -> Option<Icon> {
             XDG_DATA_DIRS
                 .iter()
                 .find_map(|root| probe_dir(Path::new(root), icon))
-        });
+        })
+        .map(Arc::new);
 
-    LOOKUP_CACHE.lock().unwrap().insert(key, result.clone());
+    LOOKUP_CACHE
+        .lock()
+        .unwrap()
+        .entry(icon.to_string())
+        .or_default()
+        .insert((size, scale), result.clone());
 
     result
 }
@@ -369,8 +378,8 @@ pub fn icon_type_from_path(path: &Path) -> (Option<Icon>, Option<&str>) {
     (None, None)
 }
 
-pub fn icon_from_path(path: &Path) -> Option<Icon> {
-    icon_type_from_path(path).0
+pub fn icon_from_path(path: &Path) -> Option<Arc<Icon>> {
+    icon_type_from_path(path).0.map(Arc::new)
 }
 
 #[cfg(test)]

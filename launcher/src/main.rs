@@ -33,7 +33,7 @@ use blit_widget::{
 use crate::{
     icons::Icon,
     plugins::{
-        ComboKey, Entry, ExecuteResult, Match, MatchResult, MatchScore, Plugin,
+        ComboKey, Entry, ExecuteResult, Match, MatchResult, MatchScore, Plugin, Row,
         applications::ApplicationsPlugin, custom_commands::CustomCommandsPlugin, rink::RinkPlugin,
         shell::ShellPlugin, sinks::SinksPlugin,
     },
@@ -134,6 +134,8 @@ struct State {
     selected: usize,
     total_matches: usize,
     matches: Vec<(Arc<Mutex<dyn Plugin>>, Match)>,
+    rows: Arc<Vec<VisualRow>>,
+    generation: u64,
 }
 
 enum Message {
@@ -161,7 +163,7 @@ enum VisualRow {
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 struct IconKey {
-    icon: Icon,
+    icon: Arc<Icon>,
     size: u32,
 }
 
@@ -172,12 +174,19 @@ struct IconStore {
     sender: Sender<IconKey>,
 }
 
+#[derive(Default)]
+struct RowCache {
+    key: (u64, u32),
+    rows: HashMap<usize, Row>,
+}
+
 struct App {
     input: TextInputState,
     state: Arc<Mutex<State>>,
     sender: Sender<Message>,
     scroll: ScrollListState<f32>,
     icons: IconStore,
+    row_cache: RowCache,
     pending_scroll: bool,
 }
 
@@ -195,6 +204,8 @@ impl Application for App {
             selected: 0,
             total_matches: 0,
             matches: Vec::new(),
+            rows: Arc::new(Vec::new()),
+            generation: 0,
         }));
 
         let (sender, receiver) = mpsc::channel();
@@ -224,6 +235,7 @@ impl Application for App {
                 data: icon_data,
                 sender: icon_sender,
             },
+            row_cache: RowCache::default(),
             pending_scroll: false,
         }
     }
@@ -237,13 +249,11 @@ impl Application for App {
 
         self.apply_action(&mut root, action);
 
-        let (matches, selected) = {
+        let (rows, selected, generation) = {
             let state = self.state.lock().unwrap();
 
-            (state.matches.clone(), state.selected)
+            (state.rows.clone(), state.selected, state.generation)
         };
-
-        let rows = visual_rows(&matches);
 
         let list_height: f32 = rows.iter().map(row_height).sum();
 
@@ -256,6 +266,13 @@ impl Application for App {
         let height = content_height.min(max_height(monitor_height(&mut root)));
 
         let width = WIDTH as f32;
+
+        let icon_scale = layer_scale(&mut root);
+
+        if self.row_cache.key != (generation, icon_scale) {
+            self.row_cache.key = (generation, icon_scale);
+            self.row_cache.rows.clear();
+        }
 
         let mut container = root
             .child()
@@ -390,6 +407,7 @@ impl Application for App {
 
             let scroll = &mut self.scroll;
             let icons = &mut self.icons;
+            let row_cache = &mut self.row_cache.rows;
 
             let mut list = ScrollList::new(scroll)
                 .count(rows.len())
@@ -403,8 +421,12 @@ impl Application for App {
                         entry,
                         flat,
                     } => {
+                        let row = row_cache.entry(*flat).or_insert_with(|| {
+                            plugin.lock().unwrap().row(*entry, icon_scale as usize)
+                        });
+
                         if let Some(flat) =
-                            build_entry(ui, plugin, *entry, *flat, *flat == selected, icons)
+                            build_entry(ui, row, *flat, *flat == selected, icons, icon_scale)
                         {
                             clicked = Some(flat);
                         }
@@ -642,10 +664,14 @@ fn compute(state: &Arc<Mutex<State>>, plugins: &[Arc<Mutex<dyn Plugin>>], query:
         })
         .sum();
 
+    let rows = visual_rows(&matches);
+
     let mut state = state.lock().unwrap();
 
     state.matches = matches;
+    state.rows = Arc::new(rows);
     state.total_matches = total;
+    state.generation += 1;
 
     if state.selected >= total {
         state.selected = total.saturating_sub(1);
@@ -798,13 +824,20 @@ fn build_group(ui: Ui<'_, Context>, name: &str) {
     );
 }
 
+fn layer_scale<S>(ui: &mut Ui<'_, Context, S>) -> u32 {
+    ui.context_mut()
+        .layer()
+        .map(|layer| layer.scale().ceil().max(1.0) as u32)
+        .unwrap_or(1)
+}
+
 fn build_entry(
     ui: Ui<'_, Context>,
-    plugin: &Arc<Mutex<dyn Plugin>>,
-    entry: Entry,
+    row: &Row,
     flat: usize,
     selected: bool,
     icons: &mut IconStore,
+    scale: u32,
 ) -> Option<usize> {
     let mut ui = ui
         .constrain(Constraints {
@@ -814,19 +847,7 @@ fn build_entry(
         .layout(flex::row().align(Align::Center))
         .pad(Sides::x(8.0));
 
-    let scale = ui
-        .context_mut()
-        .layer()
-        .map(|layer| layer.scale().ceil().max(1.0) as u32)
-        .unwrap_or(1);
-
     let icon_size = 20 * scale;
-
-    let row = {
-        let plugin = plugin.lock().unwrap();
-
-        plugin.row(entry, scale as usize)
-    };
 
     let press = ui.interact(interact::press());
 
@@ -939,7 +960,7 @@ fn build_entry(
 fn icon_handle(
     ui: &mut Ui<'_, Context>,
     icons: &mut IconStore,
-    icon: &Icon,
+    icon: &Arc<Icon>,
     icon_size: u32,
 ) -> Option<ImageHandle> {
     let key = IconKey {

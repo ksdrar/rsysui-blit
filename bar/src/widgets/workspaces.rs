@@ -234,7 +234,7 @@ pub fn run_background_thread() {
                     } else if let Some(id) = line.strip_prefix("activewindowv2>>") {
                         if let Some(workspace) = workspaces
                             .iter_mut()
-                            .find(|it| it.urgent.contains(&id.to_string()))
+                            .find(|it| it.urgent.iter().any(|urgent| urgent == id))
                             && let Some(index) = workspace.urgent.iter().position(|it| *it == id)
                         {
                             workspace.urgent.remove(index);
@@ -244,7 +244,7 @@ pub fn run_background_thread() {
                     } else if let Some(id) = line.strip_prefix("closewindow>>") {
                         if let Some(workspace) = workspaces
                             .iter_mut()
-                            .find(|it| it.urgent.contains(&id.to_string()))
+                            .find(|it| it.urgent.iter().any(|urgent| urgent == id))
                             && let Some(index) = workspace.urgent.iter().position(|it| *it == id)
                         {
                             workspace.urgent.remove(index);
@@ -297,10 +297,8 @@ pub fn run_background_thread() {
                         {
                             let mut state = STATE.lock().unwrap();
 
-                            state.workspaces = WorkspacesState {
-                                workspaces: workspaces.clone(),
-                                active: active_workspace,
-                            };
+                            state.workspaces.workspaces.clone_from(&workspaces);
+                            state.workspaces.active = active_workspace;
                         }
 
                         crate::refresh::broadcast();

@@ -4,6 +4,8 @@ pub mod rink;
 pub mod shell;
 pub mod sinks;
 
+use std::sync::Arc;
+
 use crate::icons::Icon;
 
 #[derive(Clone)]
@@ -44,7 +46,7 @@ pub enum ComboKey {
 }
 
 pub struct Row {
-    pub icon: Option<Icon>,
+    pub icon: Option<Arc<Icon>>,
     pub icon_placeholder: bool,
     pub label: String,
     pub monospace: bool,

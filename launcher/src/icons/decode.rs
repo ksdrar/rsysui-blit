@@ -39,12 +39,14 @@ fn decode_png(path: &str, size: u32) -> Option<ImageData> {
 }
 
 fn svg_tree(path: &str) -> Option<Arc<resvg::usvg::Tree>> {
-    let cell = SVG_TREES
-        .lock()
-        .unwrap()
-        .entry(path.to_string())
-        .or_default()
-        .clone();
+    let cell = {
+        let mut trees = SVG_TREES.lock().unwrap();
+
+        match trees.get(path) {
+            Some(cell) => cell.clone(),
+            None => trees.entry(path.to_string()).or_default().clone(),
+        }
+    };
 
     cell.get_or_init(|| {
         let data = std::fs::read(path).ok()?;

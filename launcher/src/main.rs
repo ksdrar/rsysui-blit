@@ -863,10 +863,18 @@ fn build_entry(
         )
         .pad(Sides::x(8.0));
 
-    if selected {
+    let background_alpha = if selected {
+        Some(38)
+    } else if press.hovered {
+        Some(19)
+    } else {
+        None
+    };
+
+    if let Some(alpha) = background_alpha {
         content.insert(
             Rectangle::new()
-                .background(Fill::Solid(SETTINGS.colors.foreground.with_alpha(38)))
+                .background(Fill::Solid(SETTINGS.colors.foreground.with_alpha(alpha)))
                 .radius(BorderRadius::all(4.0)),
         );
     }

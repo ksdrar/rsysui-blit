@@ -1,6 +1,6 @@
 use std::{
-    path::{Path, PathBuf},
-    sync::{LazyLock, OnceLock, mpsc},
+    path::Path,
+    sync::{OnceLock, mpsc},
     time::Duration,
 };
 
@@ -20,21 +20,6 @@ use crate::{
 type Context = blit_desktop::DesktopContext<blit_desktop::wgpu::Backend>;
 
 static TOGGLE: OnceLock<mpsc::Sender<()>> = OnceLock::new();
-
-static PWM_PATH: LazyLock<Option<PathBuf>> = LazyLock::new(|| {
-    let hwmon_path = &SETTINGS.cooling.as_ref()?.hwmon_path;
-    let dir = Path::new(hwmon_path).read_dir().ok()?;
-
-    let hwmon = dir.flatten().find(|child| {
-        child.path().is_dir()
-            && child
-                .file_name()
-                .to_str()
-                .is_some_and(|name| name.starts_with("hwmon"))
-    })?;
-
-    Some(hwmon.path().join("pwm1_enable"))
-});
 
 pub fn build_widget(state: &CoolingState) -> impl Widget<Context, Response = ()> {
     move |ui: Ui<'_, Context>| {
@@ -84,10 +69,6 @@ fn toggle(path: &Path) {
 }
 
 pub fn run_background_thread() {
-    let Some(path) = PWM_PATH.clone() else {
-        return;
-    };
-
     let (toggle_tx, toggles) = mpsc::channel();
 
     if TOGGLE.set(toggle_tx).is_err() {
@@ -97,6 +78,20 @@ pub fn run_background_thread() {
     std::thread::Builder::new()
         .name("cooling".to_string())
         .spawn(move || {
+            let path = if let Some(cooling_settings) = SETTINGS.cooling.as_ref()
+                && let Ok(dir) = Path::new(&cooling_settings.hwmon_path).read_dir()
+                && let Some(hwmon_dir) = dir.flatten().find(|child| {
+                    child.path().is_dir()
+                        && child
+                            .file_name()
+                            .to_str()
+                            .is_some_and(|name| name.starts_with("hwmon"))
+                }) {
+                hwmon_dir.path().join("pwm1_enable")
+            } else {
+                return;
+            };
+
             let delay = Duration::from_millis(100);
 
             let mut previous = String::from("2");

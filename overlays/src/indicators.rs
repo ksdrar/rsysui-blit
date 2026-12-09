@@ -27,16 +27,18 @@ pub enum Message {
 }
 
 pub fn run_background_thread(proxy: blit_desktop::EventLoopProxy<Message>) {
-    let dbus_proxy = proxy.clone();
-
     std::thread::Builder::new()
         .name("indicators-dbus".to_string())
-        .spawn(move || {
-            smol::block_on(async {
-                if let Err(error) = run_dbus(dbus_proxy).await {
-                    eprintln!("indicators dbus: {error}");
-                }
-            });
+        .spawn({
+            let proxy = proxy.clone();
+
+            move || {
+                smol::block_on(async {
+                    if let Err(error) = run_dbus(proxy).await {
+                        eprintln!("indicators dbus: {error}");
+                    }
+                });
+            }
         })
         .unwrap();
 

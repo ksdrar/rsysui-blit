@@ -95,7 +95,7 @@ fn spawn(command: &str) -> Option<Child> {
         .ok()
 }
 
-fn toggle(children: &mut HashMap<String, Child>, command: &str) {
+fn toggle(children: &mut HashMap<&'static str, Child>, command: &'static str) {
     let alive = children
         .get_mut(command)
         .is_some_and(|child| matches!(child.try_wait(), Ok(None)));
@@ -110,21 +110,21 @@ fn toggle(children: &mut HashMap<String, Child>, command: &str) {
             children.remove(command);
         }
     } else if let Some(child) = spawn(command) {
-        children.insert(command.to_string(), child);
+        children.insert(command, child);
     }
 }
 
-fn sync(children: &mut HashMap<String, Child>, daemons: &[DaemonSettings]) {
+fn sync(children: &mut HashMap<&'static str, Child>, daemons: &'static [DaemonSettings]) {
     let mut running = Vec::with_capacity(daemons.len());
-    let mut exited = Vec::new();
+    let mut exited: Vec<&'static str> = Vec::new();
 
     for daemon in daemons {
-        match children.get_mut(&daemon.cmd) {
+        match children.get_mut(&daemon.cmd.as_ref()) {
             Some(child) => match child.try_wait() {
                 Ok(None) => running.push(true),
                 _ => {
                     running.push(false);
-                    exited.push(daemon.cmd.clone());
+                    exited.push(daemon.cmd.as_ref());
                 }
             },
             None => running.push(false),
@@ -132,7 +132,7 @@ fn sync(children: &mut HashMap<String, Child>, daemons: &[DaemonSettings]) {
     }
 
     for command in exited {
-        children.remove(&command);
+        children.remove(&command.as_ref());
     }
 
     let changed = {
@@ -170,11 +170,11 @@ pub fn run_background_thread(daemons: &'static [DaemonSettings]) {
     std::thread::Builder::new()
         .name("daemons".to_string())
         .spawn(move || {
-            let mut children: HashMap<String, Child> = HashMap::new();
+            let mut children: HashMap<&'static str, Child> = HashMap::new();
 
             for daemon in daemons {
                 if let Some(child) = spawn(&daemon.cmd) {
-                    children.insert(daemon.cmd.clone(), child);
+                    children.insert(&daemon.cmd, child);
                 }
             }
 

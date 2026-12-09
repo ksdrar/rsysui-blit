@@ -2,8 +2,8 @@ use blit::{Corners, Sides};
 use blit_desktop::{
     Application, DesktopContext,
     layer::{
-        Anchor as LayerAnchor, KeyboardInteractivity, Layer, LayerMultiConfig, LayerWindow, Margin,
-        OutputSelector,
+        Anchor as LayerAnchor, KeyboardInteractivity, Layer, LayerMultiConfig, Margin,
+        OutputLayerSettings, OutputSelector,
     },
     wgpu::{self, AlphaPreference},
 };
@@ -43,7 +43,7 @@ fn main() {
 
     widgets::time::run_background_thread();
 
-    blit_desktop::layer::run_layer_multi::<App, _>(LayerMultiConfig {
+    blit_desktop::layer::run_layer_multi::<App, _, _>(LayerMultiConfig {
         namespace: "ksdrar.bar".into(),
         layer: Layer::Bottom,
         anchor: LayerAnchor::TOP | LayerAnchor::LEFT | LayerAnchor::RIGHT,
@@ -73,15 +73,9 @@ fn main() {
             };
             let graphics = wgpu::Backend::new(text, config).alpha(AlphaPreference::PreMultiplied);
 
-            LayerWindow::new(DesktopContext::new(graphics).filter_pointer_motion(true)).size(
-                output
-                    .logical_size
-                    .as_ref()
-                    .map(|it| it.0)
-                    .unwrap_or_default() as u32,
-                32,
-            )
+            DesktopContext::new(graphics).filter_pointer_motion(true)
         },
+        output_settings: |_: &blit_desktop::layer::LayerOutput| OutputLayerSettings::default(),
     })
     .unwrap();
 }

@@ -43,13 +43,10 @@ pub enum ComboKey {
     Ctrl(char),
 }
 
-/// what a plugin wants shown for one entry
 pub struct Row {
     pub icon: Option<Icon>,
-    pub label: String,
-    /// reserve the icon slot and draw a dot when there is no icon
     pub icon_placeholder: bool,
-    /// use the monospace family for this label
+    pub label: String,
     pub monospace: bool,
 }
 

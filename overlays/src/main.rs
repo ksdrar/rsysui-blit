@@ -2,8 +2,8 @@ use blit::{Sides, Ui, Widget};
 use blit_desktop::{
     Application, DesktopContext,
     layer::{
-        Anchor as LayerAnchor, KeyboardInteractivity, Layer, LayerConfig, LayerOverrides,
-        LayerWindow, Margin, OutputSelector,
+        Anchor as LayerAnchor, KeyboardInteractivity, Layer, LayerConfig, LayerOverrides, Margin,
+        OutputLayerSettings, OutputSelector,
     },
     wgpu::{self, AlphaPreference},
 };
@@ -54,7 +54,7 @@ fn indicator_size(indicator: &Indicator) -> (u32, u32) {
 }
 
 fn main() {
-    blit_desktop::layer::run_layer::<App, _>(LayerConfig {
+    blit_desktop::layer::run_layer::<App, _, _>(LayerConfig {
         namespace: "ksdrar.overlays".into(),
         layer: Layer::Overlay,
         anchor: LayerAnchor::BOTTOM | LayerAnchor::LEFT,
@@ -63,7 +63,7 @@ fn main() {
         margin: Margin::default(),
         keyboard: KeyboardInteractivity::None,
         output: OutputSelector::Default,
-        make_context: |output: &blit_desktop::layer::LayerOutput| {
+        make_context: || {
             let text = blit_text_parley::Backend::default();
             let families = vec![FontFamilyName::named("RecMonoLinear Nerd Font Propo")];
 
@@ -74,9 +74,15 @@ fn main() {
             };
             let graphics = wgpu::Backend::new(text, config).alpha(AlphaPreference::PreMultiplied);
 
-            LayerWindow::new(DesktopContext::new(graphics).filter_pointer_motion(true))
-                .size(LEVELS_SIZE.0, LEVELS_SIZE.1)
-                .margin(centered_margin(output_width(output), LEVELS_SIZE))
+            DesktopContext::new(graphics).filter_pointer_motion(true)
+        },
+        output_settings: |output: &blit_desktop::layer::LayerOutput| {
+            let mut settings = OutputLayerSettings::default();
+
+            settings.size = Some((LEVELS_SIZE.0, LEVELS_SIZE.1));
+            settings.margin = Some(centered_margin(output_width(output), LEVELS_SIZE));
+
+            settings
         },
     })
     .unwrap();

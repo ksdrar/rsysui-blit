@@ -28,7 +28,7 @@ fn decode_png(path: &str, size: u32) -> Option<ImageData> {
     let image = image::load_from_memory_with_format(&bytes, image::ImageFormat::Png)
         .ok()?
         .to_rgba8();
-    let image = image::imageops::thumbnail(&image, size, size);
+    let image = image::imageops::resize(&image, size, size, image::imageops::FilterType::Triangle);
 
     Some(ImageData::new(
         ImagePixels::Owned(image.into_raw().into_boxed_slice()),

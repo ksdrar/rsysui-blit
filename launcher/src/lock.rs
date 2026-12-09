@@ -10,7 +10,12 @@ pub struct Guard {
 
 pub fn acquire() -> io::Result<Option<Guard>> {
     let dir = std::env::var("XDG_RUNTIME_DIR").unwrap_or_else(|_| "/tmp".into());
-    let path = format!("{}/ksdrar.launcher.lock", dir);
+    let name = if cfg!(debug_assertions) {
+        "ksdrar.launcher.debug.lock"
+    } else {
+        "ksdrar.launcher.lock"
+    };
+    let path = format!("{}/{}", dir, name);
 
     let file = File::create(path)?;
 

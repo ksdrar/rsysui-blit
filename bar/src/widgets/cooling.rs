@@ -4,13 +4,15 @@ use std::{
     time::Duration,
 };
 
-use blit::{Sides, Ui, Widget};
+use blit::{Sides, Ui};
 use blit_gui::{
     rectangle::Rectangle,
     style::{BorderRadius, Fill},
     text::{Text, TextOptions, TextStyle},
 };
 use blit_widget::{interact, layout::flex};
+
+use common::settings::ColorExt as _;
 
 use crate::{
     settings::SETTINGS,
@@ -21,39 +23,37 @@ type Context = blit_desktop::DesktopContext<blit_desktop::wgpu::Backend>;
 
 static TOGGLE: OnceLock<mpsc::Sender<()>> = OnceLock::new();
 
-pub fn build_widget(state: &CoolingState) -> impl Widget<Context, Response = ()> {
-    move |ui: Ui<'_, Context>| {
-        let mut container = ui
-            .layout(
-                flex::row()
-                    .align(blit_widget::layout::Align::Center)
-                    .justify(blit_widget::layout::Justify::Center),
-            )
-            .pad(Sides::x(16.));
+pub fn build_widget(ui: Ui<'_, Context>, state: &CoolingState) {
+    let mut container = ui
+        .layout(
+            flex::row()
+                .align(blit_widget::layout::Align::Center)
+                .justify(blit_widget::layout::Justify::Center),
+        )
+        .pad(Sides::x(16.));
 
-        let press = container.interact(interact::press());
+    let press = container.interact(interact::press());
 
-        container.insert(
-            Rectangle::new()
-                .background(Fill::Solid(SETTINGS.colors.primary_container))
-                .radius(BorderRadius::all(16.)),
-        );
+    container.insert(
+        Rectangle::new()
+            .background(Fill::Solid(SETTINGS.colors.primary_container))
+            .radius(BorderRadius::all(16.)),
+    );
 
-        container.child().item(flex::item().height(32.)).insert(
-            Text::new(state.label)
-                .style(TextStyle::new().color(if state.dim {
-                    SETTINGS.colors.on_primary_container.with_alpha(97)
-                } else {
-                    SETTINGS.colors.on_primary_container
-                }))
-                .options(TextOptions::new().vertical_align(blit_gui::text::VerticalAlign::Center)),
-        );
+    container.child().item(flex::item().height(32.)).insert(
+        Text::new(state.label)
+            .style(TextStyle::new().color(if state.dim {
+                SETTINGS.colors.on_primary_container.with_alpha(97)
+            } else {
+                SETTINGS.colors.on_primary_container
+            }))
+            .options(TextOptions::new().vertical_align(blit_gui::text::VerticalAlign::Center)),
+    );
 
-        if press.clicked
-            && let Some(toggle) = TOGGLE.get()
-        {
-            _ = toggle.send(());
-        }
+    if press.clicked
+        && let Some(toggle) = TOGGLE.get()
+    {
+        _ = toggle.send(());
     }
 }
 

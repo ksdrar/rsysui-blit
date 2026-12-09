@@ -1,5 +1,4 @@
-use blit::{Ui, Widget};
-use blit_desktop::wgpu::Backend;
+use blit::Ui;
 use blit_gui::{
     color::Color,
     rectangle::Rectangle,
@@ -7,7 +6,7 @@ use blit_gui::{
     text::{Text, TextOptions, TextStyle},
 };
 use blit_widget::layout::flex;
-use common::cmd;
+use common::{cmd, settings::ColorExt as _};
 
 use crate::{
     settings::SETTINGS,
@@ -16,42 +15,36 @@ use crate::{
 
 type Context = blit_desktop::DesktopContext<blit_desktop::wgpu::Backend>;
 
-pub fn build_widget(state: &WifiState) -> impl Widget<Context, Response = ()> {
-    move |ui: Ui<'_, Context>| {
-        let mut container = ui.layout(
+pub fn build_widget(ui: Ui<'_, Context>, state: &WifiState) {
+    let mut container = ui.layout(
+        flex::row()
+            .align(blit_widget::layout::Align::Center)
+            .justify(blit_widget::layout::Justify::Center),
+    );
+
+    container.insert(Rectangle::new().background(Fill::Solid(Color::TRANSPARENT)));
+
+    let mut container = container
+        .child()
+        .item(flex::item().width(32.).height(32.))
+        .ui()
+        .layout(
             flex::row()
                 .align(blit_widget::layout::Align::Center)
                 .justify(blit_widget::layout::Justify::Center),
         );
 
-        container.insert(Rectangle::new().background(Fill::Solid(Color::TRANSPARENT)));
+    container.insert(Rectangle::new().background(Fill::Solid(Color::TRANSPARENT)));
 
-        container
-            .child()
-            .item(flex::item().width(32.).height(32.))
-            .build(|ui: Ui<'_, blit_desktop::DesktopContext<Backend>>| {
-                let mut container = ui.layout(
-                    flex::row()
-                        .align(blit_widget::layout::Align::Center)
-                        .justify(blit_widget::layout::Justify::Center),
-                );
-
-                container.insert(Rectangle::new().background(Fill::Solid(Color::TRANSPARENT)));
-
-                container.child().item(flex::item().width(32.)).insert(
-                    Text::new(&state.label)
-                        .style(TextStyle::new().color(if state.active {
-                            SETTINGS.colors.on_primary_container
-                        } else {
-                            SETTINGS.colors.on_primary_container.with_alpha(97)
-                        }))
-                        .options(
-                            TextOptions::new()
-                                .horizontal_align(blit_gui::text::HorizontalAlign::Center),
-                        ),
-                );
-            });
-    }
+    container.child().item(flex::item().width(32.)).insert(
+        Text::new(&state.label)
+            .style(TextStyle::new().color(if state.active {
+                SETTINGS.colors.on_primary_container
+            } else {
+                SETTINGS.colors.on_primary_container.with_alpha(97)
+            }))
+            .options(TextOptions::new().horizontal_align(blit_gui::text::HorizontalAlign::Center)),
+    );
 }
 
 #[derive(PartialEq)]

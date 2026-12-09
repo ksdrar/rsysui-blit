@@ -58,7 +58,9 @@ fn main() {
         },
         keyboard: KeyboardInteractivity::None,
         output: OutputSelector::All,
-        make_context: |_: &blit_desktop::layer::LayerOutput| {
+        make_context: |_: &blit_desktop::layer::LayerOutput,
+                       proxy: blit_desktop::EventLoopProxy<()>,
+                       _: blit_desktop::TaskScope<App>| {
             let text = blit_text_parley::Backend::default();
             let mut families = Vec::new();
             families.push(FontFamilyName::named("RecMonoLinear Nerd Font Propo"));
@@ -68,9 +70,12 @@ fn main() {
                 clear_color: Color::TRANSPARENT,
                 ..wgpu::Config::default()
             };
-            let graphics = wgpu::Backend::new(text, config).alpha(AlphaPreference::PreMultiplied);
+            let graphics =
+                wgpu::Backend::new_pending(text, config).alpha(AlphaPreference::PreMultiplied);
 
-            DesktopContext::new(graphics).filter_pointer_motion(true)
+            refresh::register(proxy);
+
+            (App, DesktopContext::new_detached(graphics))
         },
         output_settings: |output: &blit_desktop::layer::LayerOutput| {
             LayerSettingsOverrides::default().size(output.logical_size.unwrap().0 as u32, 32)
@@ -86,16 +91,6 @@ impl Application for App {
     type Graphics = blit_desktop::wgpu::Backend;
     type Context = blit_desktop::DesktopContext<blit_desktop::wgpu::Backend>;
 
-    fn new(
-        proxy: blit_desktop::EventLoopProxy<Self::Input>,
-        _: blit_desktop::TaskScope<Self>,
-        _: &mut Self::Context,
-    ) -> Self {
-        refresh::register(proxy);
-
-        Self
-    }
-
     fn input(&mut self, _: Self::Input) {}
 
     fn build(&mut self, ui: blit::Ui<'_, Self::Context>) {
@@ -110,27 +105,20 @@ impl Application for App {
             .pad(Sides::x(8.));
         root.insert(Rectangle::new().background(Color::TRANSPARENT));
 
-        root.child()
-            .build(widgets::workspaces::build_widget(&state.workspaces));
+        widgets::workspaces::build_widget(root.child().ui(), &state.workspaces);
 
         let mut right_side = root.child().layout(flex::row().gap(8.));
 
         if let Some(daemons) = &SETTINGS.daemons {
-            right_side
-                .child()
-                .build(widgets::daemons::build_widget(daemons, &state.daemons));
+            widgets::daemons::build_widget(right_side.child().ui(), daemons, &state.daemons);
         }
 
         if SETTINGS.cooling.is_some() {
-            right_side
-                .child()
-                .build(widgets::cooling::build_widget(&state.cooling));
+            widgets::cooling::build_widget(right_side.child().ui(), &state.cooling);
         }
 
         if SETTINGS.mic.is_some() {
-            right_side
-                .child()
-                .build(widgets::mic::build_widget(&state.mic));
+            widgets::mic::build_widget(right_side.child().ui(), &state.mic);
         }
 
         {
@@ -145,25 +133,15 @@ impl Application for App {
                     .radius(Corners::all(16.)),
             );
 
-            container
-                .child()
-                .build(widgets::volume::build_widget(&state.volume));
-            container
-                .child()
-                .build(widgets::wifi::build_widget(&state.wifi));
-            container
-                .child()
-                .build(widgets::bluetooth::build_widget(&state.bluetooth));
+            widgets::volume::build_widget(container.child().ui(), &state.volume);
+            widgets::wifi::build_widget(container.child().ui(), &state.wifi);
+            widgets::bluetooth::build_widget(container.child().ui(), &state.bluetooth);
         }
 
         if SETTINGS.battery.is_some() {
-            right_side
-                .child()
-                .build(widgets::battery::build_widget(&state.battery));
+            widgets::battery::build_widget(right_side.child().ui(), &state.battery);
         }
 
-        right_side
-            .child()
-            .build(widgets::time::build_widget(&state.time));
+        widgets::time::build_widget(right_side.child().ui(), &state.time);
     }
 }

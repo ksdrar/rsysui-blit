@@ -1,4 +1,4 @@
-use blit::{Sides, Ui, Widget};
+use blit::{Sides, Ui};
 use blit_gui::{
     rectangle::Rectangle,
     style::{BorderRadius, Fill},
@@ -11,28 +11,26 @@ use crate::{settings::SETTINGS, state::STATE};
 
 type Context = blit_desktop::DesktopContext<blit_desktop::wgpu::Backend>;
 
-pub fn build_widget(state: &str) -> impl Widget<Context, Response = ()> {
-    move |ui: Ui<'_, Context>| {
-        let mut container = ui
-            .layout(
-                flex::row()
-                    .align(blit_widget::layout::Align::Center)
-                    .justify(blit_widget::layout::Justify::Center),
-            )
-            .pad(Sides::x(16.));
+pub fn build_widget(ui: Ui<'_, Context>, state: &str) {
+    let mut container = ui
+        .layout(
+            flex::row()
+                .align(blit_widget::layout::Align::Center)
+                .justify(blit_widget::layout::Justify::Center),
+        )
+        .pad(Sides::x(16.));
 
-        container.insert(
-            Rectangle::new()
-                .background(Fill::Solid(SETTINGS.colors.primary_container))
-                .radius(BorderRadius::all(16.)),
-        );
+    container.insert(
+        Rectangle::new()
+            .background(Fill::Solid(SETTINGS.colors.primary_container))
+            .radius(BorderRadius::all(16.)),
+    );
 
-        container.child().item(flex::item().height(32.)).insert(
-            Text::new(&state)
-                .style(TextStyle::new().color(SETTINGS.colors.on_primary_container))
-                .options(TextOptions::new().vertical_align(blit_gui::text::VerticalAlign::Center)),
-        );
-    }
+    container.child().item(flex::item().height(32.)).insert(
+        Text::new(state)
+            .style(TextStyle::new().color(SETTINGS.colors.on_primary_container))
+            .options(TextOptions::new().vertical_align(blit_gui::text::VerticalAlign::Center)),
+    );
 }
 
 pub fn run_background_thread() {

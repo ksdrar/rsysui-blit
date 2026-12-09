@@ -3,8 +3,7 @@ use std::{
     sync::{OnceLock, mpsc},
 };
 
-use blit::{Axis, Ui, Widget};
-use blit_desktop::wgpu::Backend;
+use blit::{Axis, Ui};
 use blit_gui::{
     color::Color,
     rectangle::Rectangle,
@@ -12,7 +11,7 @@ use blit_gui::{
     text::{Text, TextOptions, TextStyle},
 };
 use blit_widget::{interact, layout::flex};
-use common::cmd;
+use common::{cmd, settings::ColorExt as _};
 
 use crate::{
     settings::SETTINGS,
@@ -57,61 +56,55 @@ fn dispatch(action: VolumeAction) {
     .status();
 }
 
-pub fn build_widget(state: &VolumeState) -> impl Widget<Context, Response = ()> {
-    move |ui: Ui<'_, Context>| {
-        let mut container = ui.layout(
+pub fn build_widget(ui: Ui<'_, Context>, state: &VolumeState) {
+    let mut container = ui.layout(
+        flex::row()
+            .align(blit_widget::layout::Align::Center)
+            .justify(blit_widget::layout::Justify::Center),
+    );
+
+    let press = container.interact(interact::press());
+    let scroll = container.interact(interact::scroll().axis(Axis::Vertical));
+
+    container.insert(Rectangle::new().background(Fill::Solid(Color::TRANSPARENT)));
+
+    let mut container = container
+        .child()
+        .item(flex::item().width(32.).height(32.))
+        .ui()
+        .layout(
             flex::row()
                 .align(blit_widget::layout::Align::Center)
                 .justify(blit_widget::layout::Justify::Center),
         );
 
-        let press = container.interact(interact::press());
-        let scroll = container.interact(interact::scroll().axis(Axis::Vertical));
+    container.insert(Rectangle::new().background(Fill::Solid(Color::TRANSPARENT)));
 
-        container.insert(Rectangle::new().background(Fill::Solid(Color::TRANSPARENT)));
-
-        container
-            .child()
-            .item(flex::item().width(32.).height(32.))
-            .build(|ui: Ui<'_, blit_desktop::DesktopContext<Backend>>| {
-                let mut container = ui.layout(
-                    flex::row()
-                        .align(blit_widget::layout::Align::Center)
-                        .justify(blit_widget::layout::Justify::Center),
-                );
-
-                container.insert(Rectangle::new().background(Fill::Solid(Color::TRANSPARENT)));
-
-                container.child().item(flex::item().width(32.)).insert(
-                    Text::new(&state.label)
-                        .style(TextStyle::new().color(if state.muted {
-                            SETTINGS.colors.on_primary_container.with_alpha(97)
-                        } else {
-                            SETTINGS.colors.on_primary_container
-                        }))
-                        .options(
-                            TextOptions::new()
-                                .horizontal_align(blit_gui::text::HorizontalAlign::Center),
-                        ),
-                );
-            });
-
-        if press.clicked {
-            send_action(VolumeAction::ToggleMute);
-        }
-
-        let scrollable = SETTINGS
-            .volume
-            .as_ref()
-            .is_some_and(|volume| volume.scrollable);
-
-        if scrollable && !scroll.continuous && scroll.delta.y != 0.0 {
-            send_action(if scroll.delta.y < 0.0 {
-                VolumeAction::Up
+    container.child().item(flex::item().width(32.)).insert(
+        Text::new(&state.label)
+            .style(TextStyle::new().color(if state.muted {
+                SETTINGS.colors.on_primary_container.with_alpha(97)
             } else {
-                VolumeAction::Down
-            });
-        }
+                SETTINGS.colors.on_primary_container
+            }))
+            .options(TextOptions::new().horizontal_align(blit_gui::text::HorizontalAlign::Center)),
+    );
+
+    if press.clicked {
+        send_action(VolumeAction::ToggleMute);
+    }
+
+    let scrollable = SETTINGS
+        .volume
+        .as_ref()
+        .is_some_and(|volume| volume.scrollable);
+
+    if scrollable && !scroll.continuous && scroll.delta.y != 0.0 {
+        send_action(if scroll.delta.y < 0.0 {
+            VolumeAction::Up
+        } else {
+            VolumeAction::Down
+        });
     }
 }
 

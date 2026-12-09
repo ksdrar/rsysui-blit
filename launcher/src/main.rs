@@ -29,6 +29,7 @@ use blit_widget::{
     layout::{Align, Justify, flex},
     scroll::{ScrollList, ScrollListState},
 };
+use common::settings::ColorExt as _;
 
 use crate::{
     icons::Icon,
@@ -68,7 +69,7 @@ fn main() {
         margin: Margin::default(),
         keyboard: KeyboardInteractivity::Exclusive,
         output: OutputSelector::Default,
-        make_context: || {
+        make_context: |proxy, _| {
             let text = blit_text_parley::Backend::default();
             let families = vec![
                 FontFamilyName::named("Segoe UI"),
@@ -83,9 +84,10 @@ fn main() {
                 clear_color: Color::TRANSPARENT,
                 ..wgpu::Config::default()
             };
-            let graphics = wgpu::Backend::new(text, config).alpha(AlphaPreference::PreMultiplied);
+            let graphics =
+                wgpu::Backend::new_pending(text, config).alpha(AlphaPreference::PreMultiplied);
 
-            DesktopContext::new(graphics).filter_pointer_motion(true)
+            (App::new(proxy), DesktopContext::new_detached(graphics))
         },
 
         output_settings: |output: &blit_desktop::layer::LayerOutput| {
@@ -122,7 +124,7 @@ fn max_height(monitor_height: u32) -> u32 {
     (monitor_height as i32 - window_top(monitor_height) - 64).max(INPUT_HEIGHT as i32 + 1) as u32
 }
 
-fn monitor_height<S>(ui: &mut Ui<'_, Context, S>) -> u32 {
+fn monitor_height(ui: &mut Ui<'_, Context>) -> u32 {
     let output = ui.context_mut().layer().and_then(|layer| layer.output());
 
     output.map(output_size).unwrap_or((0, 0)).1
@@ -189,16 +191,8 @@ struct App {
     pending_scroll: bool,
 }
 
-impl Application for App {
-    type Input = ();
-    type Graphics = blit_desktop::wgpu::Backend;
-    type Context = Context;
-
-    fn new(
-        proxy: blit_desktop::EventLoopProxy<Self::Input>,
-        _: blit_desktop::TaskScope<Self>,
-        _: &mut Self::Context,
-    ) -> Self {
+impl App {
+    fn new(proxy: blit_desktop::EventLoopProxy<()>) -> Self {
         let state = Arc::new(Mutex::new(State {
             selected: 0,
             total_matches: 0,
@@ -239,6 +233,12 @@ impl Application for App {
             pending_scroll: false,
         }
     }
+}
+
+impl Application for App {
+    type Input = ();
+    type Graphics = blit_desktop::wgpu::Backend;
+    type Context = Context;
 
     fn input(&mut self, _: Self::Input) {}
 
@@ -293,35 +293,35 @@ impl Application for App {
 
         let input_state = &mut self.input;
 
-        let response = container
-            .child()
-            // one pixel shorter than the input section: the divider takes the last row,
-            // lining up with the container border drawn inside the empty window
-            .item(flex::item().height(INPUT_HEIGHT as f32 - 1.0))
-            .layout(flex::row().align(Align::Center))
-            .pad(Sides::x(16.0))
-            .child()
-            .item(flex::item().grow())
-            .build(|mut ui: Ui<'_, Context>| {
-                if !ui.focused() {
-                    ui.focus();
-                    ui.request_frame();
-                }
+        let response = {
+            let mut input_row = container
+                .child()
+                // one pixel shorter than the input section: the divider takes the last row,
+                // lining up with the container border drawn inside the empty window
+                .item(flex::item().height(INPUT_HEIGHT as f32 - 1.0))
+                .layout(flex::row().align(Align::Center))
+                .pad(Sides::x(16.0));
 
-                ui.build(
-                    TextInput::new(input_state)
-                        .keymap(launcher_keymap)
-                        .style(
-                            TextStyle::new()
-                                .size(16.0)
-                                .color(SETTINGS.colors.foreground),
-                        )
-                        .placeholder("Search something")
-                        .placeholder_color(SETTINGS.colors.foreground.with_alpha(102))
-                        .selection_background(SETTINGS.colors.accent)
-                        .cursor_background(SETTINGS.colors.accent),
+            let mut text_ui = input_row.child().item(flex::item().grow()).ui();
+
+            if !text_ui.focused() {
+                text_ui.focus();
+                text_ui.request_frame();
+            }
+
+            TextInput::new(input_state)
+                .keymap(launcher_keymap)
+                .style(
+                    TextStyle::new()
+                        .size(16.0)
+                        .color(SETTINGS.colors.foreground),
                 )
-            });
+                .placeholder("Search something")
+                .placeholder_color(SETTINGS.colors.foreground.with_alpha(102))
+                .selection_background(SETTINGS.colors.accent)
+                .cursor_background(SETTINGS.colors.accent)
+                .build(text_ui)
+        };
 
         if response.changed {
             let text = self.input.value().to_string();
@@ -413,7 +413,7 @@ impl Application for App {
 
             let mut list = ScrollList::new(scroll)
                 .count(rows.len())
-                .begin(list_ui.child().item(flex::item().grow()));
+                .begin(list_ui.child().item(flex::item().grow()).ui());
 
             while let Some((index, ui)) = list.next() {
                 match &rows[index] {
@@ -451,7 +451,7 @@ impl Application for App {
 impl App {
     /// the surface is fixed at WIDTH x max height, but only the container at its top
     /// (text field plus any rows) should receive pointer input; the rest passes through
-    fn update_input_region<S>(&mut self, ui: &mut Ui<'_, Context, S>, height: u32) {
+    fn update_input_region(&mut self, ui: &mut Ui<'_, Context>, height: u32) {
         if self.input_region_height == height {
             return;
         }
@@ -497,7 +497,7 @@ impl App {
         find_entry(&state.matches, state.selected)
     }
 
-    fn execute_selected<S>(&mut self, ui: &mut Ui<'_, Context, S>) {
+    fn execute_selected(&mut self, ui: &mut Ui<'_, Context>) {
         if let Some((plugin, entry)) = self.selected_entry() {
             let result = plugin.lock().unwrap().execute_entry(entry);
 
@@ -505,7 +505,7 @@ impl App {
         }
     }
 
-    fn execute_index<S>(&mut self, ui: &mut Ui<'_, Context, S>, index: usize) {
+    fn execute_index(&mut self, ui: &mut Ui<'_, Context>, index: usize) {
         let target = {
             let state = self.state.lock().unwrap();
 
@@ -519,7 +519,7 @@ impl App {
         }
     }
 
-    fn combo<S>(&mut self, ui: &mut Ui<'_, Context, S>, key: char) {
+    fn combo(&mut self, ui: &mut Ui<'_, Context>, key: char) {
         if let Some((plugin, entry)) = self.selected_entry() {
             let result = plugin
                 .lock()
@@ -530,7 +530,7 @@ impl App {
         }
     }
 
-    fn finish<S>(&mut self, ui: &mut Ui<'_, Context, S>, result: ExecuteResult) {
+    fn finish(&mut self, ui: &mut Ui<'_, Context>, result: ExecuteResult) {
         match result {
             ExecuteResult::Exit => ui.context_mut().quit = true,
             ExecuteResult::Refresh => {
@@ -546,7 +546,7 @@ impl App {
         }
     }
 
-    fn apply_action<S>(&mut self, ui: &mut Ui<'_, Context, S>, action: Option<Action>) {
+    fn apply_action(&mut self, ui: &mut Ui<'_, Context>, action: Option<Action>) {
         match action {
             Some(Action::MoveUp) => self.move_selection(-1),
             Some(Action::MoveDown) => self.move_selection(1),
@@ -816,19 +816,18 @@ fn handle_key(event: KeyboardEvent<'_>) -> Option<Action> {
     }
 }
 
-fn build_group(ui: Ui<'_, Context>, name: &str) {
-    let mut ui = ui
-        .constrain(Constraints {
-            min: Size::new(0.0, 32.0),
-            max: Size::new(f32::INFINITY, 32.0),
-        })
-        .layout(flex::row().align(Align::End))
-        .pad(Sides {
-            top: 8.0,
-            right: 8.0,
-            bottom: 4.0,
-            left: 16.0,
-        });
+fn build_group(mut ui: Ui<'_, Context>, name: &str) {
+    ui.constrain(Constraints {
+        min: Size::new(0.0, 32.0),
+        max: Size::new(f32::INFINITY, 32.0),
+    });
+
+    let mut ui = ui.layout(flex::row().align(Align::End)).pad(Sides {
+        top: 8.0,
+        right: 8.0,
+        bottom: 4.0,
+        left: 16.0,
+    });
 
     ui.child().insert(
         Text::new(name).style(
@@ -840,7 +839,7 @@ fn build_group(ui: Ui<'_, Context>, name: &str) {
     );
 }
 
-fn layer_scale<S>(ui: &mut Ui<'_, Context, S>) -> u32 {
+fn layer_scale(ui: &mut Ui<'_, Context>) -> u32 {
     ui.context_mut()
         .layer()
         .map(|layer| layer.scale().ceil().max(1.0) as u32)
@@ -848,18 +847,19 @@ fn layer_scale<S>(ui: &mut Ui<'_, Context, S>) -> u32 {
 }
 
 fn build_entry(
-    ui: Ui<'_, Context>,
+    mut ui: Ui<'_, Context>,
     row: &Row,
     flat: usize,
     selected: bool,
     icons: &mut IconStore,
     scale: u32,
 ) -> Option<usize> {
+    ui.constrain(Constraints {
+        min: Size::new(0.0, 40.0),
+        max: Size::new(f32::INFINITY, 40.0),
+    });
+
     let mut ui = ui
-        .constrain(Constraints {
-            min: Size::new(0.0, 40.0),
-            max: Size::new(f32::INFINITY, 40.0),
-        })
         .layout(flex::row().align(Align::Center))
         .pad(Sides::x(8.0));
 
@@ -903,7 +903,10 @@ fn build_entry(
             .pad(Sides::new().right(8.0));
 
         if row.icon.is_some() || row.icon_placeholder {
-            let mut slot = left.child().item(flex::item().width(20.0).height(20.0));
+            let mut slot = left
+                .child()
+                .item(flex::item().width(20.0).height(20.0))
+                .ui();
 
             let handle = row
                 .icon
@@ -1003,14 +1006,9 @@ fn icon_handle(
 
     let data = icons.data.lock().unwrap().remove(&key)?;
 
-    let handle = match ui.context_mut().create_image(data) {
-        Ok(handle) => handle,
-        Err(_) => {
-            icons.requested.remove(&key);
+    use blit_desktop::GraphicsBackend as _;
 
-            return None;
-        }
-    };
+    let handle = ui.context_mut().graphics.create_image(data);
 
     icons.handles.insert(key, handle.clone());
 

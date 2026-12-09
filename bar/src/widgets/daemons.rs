@@ -5,14 +5,14 @@ use std::{
     time::Duration,
 };
 
-use blit::{Sides, Ui, Widget};
+use blit::{Sides, Ui};
 use blit_gui::{
     rectangle::Rectangle,
     style::{BorderRadius, Fill},
     text::{Text, TextOptions, TextStyle},
 };
 use blit_widget::{interact, layout::flex};
-use common::cmd;
+use common::{cmd, settings::ColorExt as _};
 
 use crate::{
     settings::{DaemonSettings, SETTINGS},
@@ -27,20 +27,13 @@ enum Command {
 
 static TOGGLE: OnceLock<mpsc::Sender<Command>> = OnceLock::new();
 
-pub fn build_widget(
-    daemons: &[DaemonSettings],
-    states: &[DaemonState],
-) -> impl Widget<Context, Response = ()> {
-    move |ui: Ui<'_, Context>| {
-        let mut row = ui.layout(flex::row().gap(8.));
+pub fn build_widget(ui: Ui<'_, Context>, daemons: &[DaemonSettings], states: &[DaemonState]) {
+    let mut row = ui.layout(flex::row().gap(8.));
 
-        for (index, daemon) in daemons.iter().enumerate() {
-            let running = states.get(index).is_some_and(|state| state.running);
+    for (index, daemon) in daemons.iter().enumerate() {
+        let running = states.get(index).is_some_and(|state| state.running);
 
-            row.child().build(|ui: Ui<'_, Context>| {
-                build_daemon(ui, index, daemon, running);
-            });
-        }
+        build_daemon(row.child().ui(), index, daemon, running);
     }
 }
 

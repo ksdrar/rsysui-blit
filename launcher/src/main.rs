@@ -90,12 +90,12 @@ fn main() {
         output_settings: |output: &blit_desktop::layer::LayerOutput| {
             let (monitor_width, monitor_height) = output_size(output);
 
-            let width = WIDTH.min(monitor_width.max(1));
-            let top = (monitor_height as i32 / 2 - 200).max(0);
+            let width = WIDTH;
+            let top = window_top(monitor_height);
 
             let mut settings = OutputLayerSettings::default();
 
-            settings.size = Some((width, INPUT_HEIGHT));
+            settings.size = Some((width, max_height(monitor_height)));
             settings.margin = Some(Margin {
                 top,
                 right: 0,
@@ -109,21 +109,25 @@ fn main() {
     .unwrap();
 }
 
-/// the real scale factor can be fractional, so round it up for rasterization
-fn output_scale(output: &blit_desktop::layer::LayerOutput) -> u32 {
-    match output.logical_size {
-        Some((width, _)) if width > 0 => (output.physical_size.0 as f32 / width as f32)
-            .ceil()
-            .max(1.0) as u32,
-        _ => output.scale.max(1) as u32,
-    }
-}
-
 fn output_size(output: &blit_desktop::layer::LayerOutput) -> (u32, u32) {
     match output.logical_size {
         Some((width, height)) => (width.max(0) as u32, height.max(0) as u32),
         None => (0, 0),
     }
+}
+
+fn window_top(monitor_height: u32) -> i32 {
+    (monitor_height as i32 / 2 - 200).max(0)
+}
+
+fn max_height(monitor_height: u32) -> u32 {
+    (monitor_height as i32 - window_top(monitor_height) - 64).max(INPUT_HEIGHT as i32 + 1) as u32
+}
+
+fn monitor_height<S>(ui: &mut Ui<'_, Context, S>) -> u32 {
+    let output = ui.context_mut().layer().and_then(|layer| layer.output());
+
+    output.map(output_size).unwrap_or((0, 0)).1
 }
 
 struct State {
@@ -174,7 +178,6 @@ struct App {
     sender: Sender<Message>,
     scroll: ScrollListState<f32>,
     icons: IconStore,
-    layer_size: (u32, u32),
     pending_scroll: bool,
 }
 
@@ -221,7 +224,6 @@ impl Application for App {
                 data: icon_data,
                 sender: icon_sender,
             },
-            layer_size: (0, 0),
             pending_scroll: false,
         }
     }
@@ -230,8 +232,6 @@ impl Application for App {
 
     fn build(&mut self, ui: Ui<'_, Self::Context>) {
         let mut root = ui.layout(flex::column().align(Align::Center).justify(Justify::Start));
-
-        let max_height = self.update_layer_size(&mut root);
 
         let action = root.interact(interact::keyboard(handle_key));
 
@@ -247,13 +247,15 @@ impl Application for App {
 
         let list_height: f32 = rows.iter().map(row_height).sum();
 
-        let height = if rows.is_empty() {
+        let content_height = if rows.is_empty() {
             INPUT_HEIGHT as f32
         } else {
-            (INPUT_HEIGHT as f32 + list_height + 8.0).min(max_height as f32)
+            INPUT_HEIGHT as f32 + list_height + 8.0
         } as u32;
 
-        let width = self.layer_size.0.max(1) as f32;
+        let height = content_height.min(max_height(monitor_height(&mut root)));
+
+        let width = WIDTH as f32;
 
         let mut container = root
             .child()
@@ -514,38 +516,6 @@ impl App {
             Some(Action::Quit) => ui.context_mut().quit = true,
             None => {}
         }
-    }
-
-    fn update_layer_size<S>(&mut self, ui: &mut Ui<'_, Context, S>) -> u32 {
-        let (monitor_width, monitor_height) = {
-            let output = ui.context_mut().layer().and_then(|layer| layer.output());
-
-            output.map(output_size).unwrap_or((0, 0))
-        };
-
-        if monitor_height == 0 {
-            return self.layer_size.1.max(INPUT_HEIGHT as u32 + 1);
-        }
-
-        let width = WIDTH.min(monitor_width.max(1));
-        let top = (monitor_height as i32 / 2 - 200).max(0);
-        let max_height = (monitor_height as i32 - top - 64).max(INPUT_HEIGHT as i32 + 1) as u32;
-
-        if self.layer_size != (width, max_height) {
-            if let Some(layer) = ui.context_mut().layer() {
-                layer.set_size(width, max_height);
-                layer.set_margin(Margin {
-                    top,
-                    right: 0,
-                    bottom: 0,
-                    left: ((monitor_width as i32 - width as i32) / 2).max(0),
-                });
-            }
-
-            self.layer_size = (width, max_height);
-        }
-
-        max_height
     }
 }
 
@@ -846,8 +816,7 @@ fn build_entry(
     let scale = ui
         .context_mut()
         .layer()
-        .and_then(|layer| layer.output())
-        .map(output_scale)
+        .map(|layer| layer.scale().ceil().max(1.0) as u32)
         .unwrap_or(1);
 
     let icon_size = 20 * scale;

@@ -1,4 +1,5 @@
 use std::{
+    process::Stdio,
     sync::{OnceLock, mpsc},
     time::Duration,
 };
@@ -70,6 +71,8 @@ pub fn build_widget(state: &MicState) -> impl Widget<Context, Response = ()> {
 fn toggle() {
     _ = cmd!("wpctl", "set-mute", "@DEFAULT_SOURCE@")
         .arg("toggle")
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
         .status();
 }
 

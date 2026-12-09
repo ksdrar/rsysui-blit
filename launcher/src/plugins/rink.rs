@@ -1,3 +1,5 @@
+use std::process::Stdio;
+
 use common::cmd;
 
 use crate::plugins::{ComboKey, Entry, ExecuteResult, Match, MatchResult, MatchScore, Plugin, Row};
@@ -31,7 +33,10 @@ impl Plugin for RinkPlugin {
     }
 
     fn execute_entry(&mut self, _: Entry) -> ExecuteResult {
-        _ = cmd!("wl-copy", &self.result).status();
+        _ = cmd!("wl-copy", &self.result)
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
 
         ExecuteResult::None
     }

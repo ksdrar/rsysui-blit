@@ -1,4 +1,5 @@
 use std::{
+    process::Stdio,
     sync::{LazyLock, Mutex},
     time::{Duration, Instant},
 };
@@ -119,6 +120,8 @@ async fn run_dbus(proxy: blit_desktop::EventLoopProxy<Message>) -> zbus::Result<
                             "@DEFAULT_AUDIO_SINK@",
                             "0.1+"
                         )
+                        .stdout(Stdio::null())
+                        .stderr(Stdio::null())
                         .status();
 
                         true
@@ -132,12 +135,17 @@ async fn run_dbus(proxy: blit_desktop::EventLoopProxy<Message>) -> zbus::Result<
                             "@DEFAULT_AUDIO_SINK@",
                             "0.1-"
                         )
+                        .stdout(Stdio::null())
+                        .stderr(Stdio::null())
                         .status();
 
                         true
                     }
                     "ToggleMute" => {
-                        _ = cmd!("wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "toggle").status();
+                        _ = cmd!("wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "toggle")
+                            .stdout(Stdio::null())
+                            .stderr(Stdio::null())
+                            .status();
 
                         true
                     }

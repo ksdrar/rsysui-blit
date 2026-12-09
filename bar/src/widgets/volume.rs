@@ -1,4 +1,9 @@
-use blit::{Ui, Widget};
+use std::{
+    process::Stdio,
+    sync::{OnceLock, mpsc},
+};
+
+use blit::{Axis, Ui, Widget};
 use blit_desktop::wgpu::Backend;
 use blit_gui::{
     color::Color,
@@ -6,7 +11,7 @@ use blit_gui::{
     style::Fill,
     text::{Text, TextOptions, TextStyle},
 };
-use blit_widget::layout::flex;
+use blit_widget::{interact, layout::flex};
 use common::cmd;
 
 use crate::{
@@ -16,6 +21,42 @@ use crate::{
 
 type Context = blit_desktop::DesktopContext<blit_desktop::wgpu::Backend>;
 
+#[derive(Clone, Copy)]
+enum VolumeAction {
+    Up,
+    Down,
+    ToggleMute,
+}
+
+static ACTIONS: OnceLock<mpsc::Sender<VolumeAction>> = OnceLock::new();
+
+fn send_action(action: VolumeAction) {
+    if let Some(sender) = ACTIONS.get() {
+        _ = sender.send(action);
+    }
+}
+
+fn dispatch(action: VolumeAction) {
+    let member = match action {
+        VolumeAction::Up => "Up",
+        VolumeAction::Down => "Down",
+        VolumeAction::ToggleMute => "ToggleMute",
+    };
+
+    _ = cmd!(
+        "busctl",
+        "--user",
+        "call",
+        "ksdrar.sysui.dbus",
+        "/ksdrar/dbus/Volume",
+        "ksdrar.Volume",
+        member
+    )
+    .stdout(Stdio::null())
+    .stderr(Stdio::null())
+    .status();
+}
+
 pub fn build_widget(state: &VolumeState) -> impl Widget<Context, Response = ()> {
     move |ui: Ui<'_, Context>| {
         let mut container = ui.layout(
@@ -23,6 +64,9 @@ pub fn build_widget(state: &VolumeState) -> impl Widget<Context, Response = ()> 
                 .align(blit_widget::layout::Align::Center)
                 .justify(blit_widget::layout::Justify::Center),
         );
+
+        let press = container.interact(interact::press());
+        let scroll = container.interact(interact::scroll().axis(Axis::Vertical));
 
         container.insert(Rectangle::new().background(Fill::Solid(Color::TRANSPARENT)));
 
@@ -51,10 +95,33 @@ pub fn build_widget(state: &VolumeState) -> impl Widget<Context, Response = ()> 
                         ),
                 );
             });
+
+        if press.clicked {
+            send_action(VolumeAction::ToggleMute);
+        }
+
+        let scrollable = SETTINGS
+            .volume
+            .as_ref()
+            .is_some_and(|volume| volume.scrollable);
+
+        if scrollable && !scroll.continuous && scroll.delta.y != 0.0 {
+            send_action(if scroll.delta.y < 0.0 {
+                VolumeAction::Up
+            } else {
+                VolumeAction::Down
+            });
+        }
     }
 }
 
 pub fn run_background_thread() {
+    let (actions_tx, actions) = mpsc::channel();
+
+    if ACTIONS.set(actions_tx).is_err() {
+        return;
+    }
+
     std::thread::Builder::new()
         .name("volume".to_string())
         .spawn(move || {
@@ -117,7 +184,17 @@ pub fn run_background_thread() {
                     crate::refresh::broadcast();
                 }
 
-                std::thread::sleep(delay);
+                match actions.recv_timeout(delay) {
+                    Ok(action) => {
+                        dispatch(action);
+
+                        while let Ok(action) = actions.try_recv() {
+                            dispatch(action);
+                        }
+                    }
+                    Err(mpsc::RecvTimeoutError::Timeout) => {}
+                    Err(mpsc::RecvTimeoutError::Disconnected) => break,
+                }
             }
         })
         .unwrap();

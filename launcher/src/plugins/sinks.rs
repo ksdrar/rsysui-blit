@@ -1,3 +1,5 @@
+use std::process::Stdio;
+
 use common::cmd;
 
 use crate::plugins::{ComboKey, Entry, ExecuteResult, Match, MatchResult, MatchScore, Plugin, Row};
@@ -78,7 +80,10 @@ impl Plugin for SinksPlugin {
             Entry::Indexed(i) => &self.sinks[i],
         };
 
-        _ = cmd!("pactl", "set-default-sink", &sink.node_name).status();
+        _ = cmd!("pactl", "set-default-sink", &sink.node_name)
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
 
         ExecuteResult::Refresh
     }

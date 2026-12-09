@@ -144,7 +144,10 @@ impl Plugin for ApplicationsPlugin {
                 if app.terminal {
                     let terminal = std::env::var("TERMINAL").unwrap_or_else(|_| "kitty".into());
 
-                    _ = cmd!(terminal, &app.exec).spawn();
+                    _ = cmd!(terminal, &app.exec)
+                        .stdout(Stdio::null())
+                        .stderr(Stdio::null())
+                        .spawn();
                 } else {
                     _ = cmd!("/usr/bin/sh", "-c", &app.exec)
                         .stdin(Stdio::null())

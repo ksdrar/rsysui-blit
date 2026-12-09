@@ -883,7 +883,8 @@ fn build_entry(
         let mut left = content
             .child()
             .item(flex::item().grow())
-            .layout(flex::row().align(Align::Center).gap(8.0));
+            .layout(flex::row().align(Align::Center).gap(8.0))
+            .pad(Sides::new().right(8.0));
 
         if row.icon.is_some() || row.icon_placeholder {
             let mut slot = left.child().item(flex::item().width(20.0).height(20.0));

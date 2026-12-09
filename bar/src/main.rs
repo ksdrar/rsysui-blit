@@ -47,7 +47,7 @@ fn main() {
         namespace: "ksdrar.bar".into(),
         layer: Layer::Bottom,
         anchor: LayerAnchor::TOP | LayerAnchor::LEFT | LayerAnchor::RIGHT,
-        size: (0, 0),
+        size: (0, 32),
         exclusive_zone: 32,
         margin: Margin {
             top: 8,
@@ -57,11 +57,7 @@ fn main() {
         },
         keyboard: KeyboardInteractivity::None,
         output: OutputSelector::All,
-        make_context: |output: &blit_desktop::layer::LayerOutput| {
-            if let Some(name) = &output.name {
-                eprintln!("layer on {name}");
-            }
-
+        make_context: |_: &blit_desktop::layer::LayerOutput| {
             let text = blit_text_parley::Backend::default();
             let mut families = Vec::new();
             families.push(FontFamilyName::named("RecMonoLinear Nerd Font Propo"));
@@ -75,7 +71,13 @@ fn main() {
 
             DesktopContext::new(graphics).filter_pointer_motion(true)
         },
-        output_settings: |_: &blit_desktop::layer::LayerOutput| OutputLayerSettings::default(),
+        output_settings: |output: &blit_desktop::layer::LayerOutput| {
+            let mut settings = OutputLayerSettings::default();
+
+            settings.size = Some((output.logical_size.unwrap().0 as u32, 32));
+
+            settings
+        },
     })
     .unwrap();
 }

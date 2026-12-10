@@ -195,26 +195,6 @@ fn dispatch(action: SoundAction) {
     }
 }
 
-fn get_volume(id: u32) -> (f32, bool) {
-    let Ok(output) = cmd!("wpctl", "get-volume", id.to_string())
-        .stderr(Stdio::null())
-        .output()
-    else {
-        return (0.0, false);
-    };
-
-    let stdout = String::from_utf8_lossy(&output.stdout);
-    let mut split = stdout.split_whitespace();
-
-    let volume = split
-        .nth(1)
-        .and_then(|it| it.parse::<f32>().ok())
-        .unwrap_or_default();
-    let muted = split.next() == Some("[MUTED]");
-
-    (volume, muted)
-}
-
 #[derive(Deserialize)]
 struct DumpObject {
     id: u32,
@@ -228,6 +208,79 @@ struct DumpObject {
 #[derive(Deserialize)]
 struct DumpInfo {
     props: Option<HashMap<String, serde_json::Value>>,
+    params: Option<DumpParams>,
+}
+
+#[derive(Deserialize)]
+struct DumpParams {
+    #[serde(rename = "Props", default)]
+    props: Vec<NodeProps>,
+    #[serde(rename = "Route", default)]
+    routes: Vec<DeviceRoute>,
+}
+
+#[derive(Deserialize)]
+struct NodeProps {
+    #[serde(rename = "channelVolumes", default)]
+    channel_volumes: Vec<f32>,
+    #[serde(default)]
+    mute: bool,
+}
+
+impl NodeProps {
+    /// wpctl reports the cube root of the linear channel volume
+    fn volume(&self) -> (f32, bool) {
+        let count = self.channel_volumes.len();
+        let mean = if count == 0 {
+            0.0
+        } else {
+            self.channel_volumes.iter().sum::<f32>() / count as f32
+        };
+
+        (mean.cbrt(), self.mute)
+    }
+}
+
+#[derive(Deserialize)]
+struct DeviceRoute {
+    device: Option<u64>,
+    #[serde(default)]
+    props: RouteProps,
+}
+
+#[derive(Deserialize, Default)]
+struct RouteProps {
+    #[serde(default)]
+    mute: bool,
+}
+
+fn hardware_muted(
+    props: &HashMap<String, serde_json::Value>,
+    hardware_mutes: &HashMap<u64, HashMap<u64, bool>>,
+) -> bool {
+    let device = props.get("device.id").and_then(|value| value.as_u64());
+    let route = props
+        .get("card.profile.device")
+        .and_then(|value| value.as_u64());
+
+    match (device, route) {
+        (Some(device), Some(route)) => hardware_mutes
+            .get(&device)
+            .and_then(|routes| routes.get(&route))
+            .copied()
+            .unwrap_or(false),
+        _ => false,
+    }
+}
+
+fn node_volume(object: &DumpObject) -> (f32, bool) {
+    object
+        .info
+        .as_ref()
+        .and_then(|info| info.params.as_ref())
+        .and_then(|params| params.props.first())
+        .map(NodeProps::volume)
+        .unwrap_or((0.0, false))
 }
 
 #[derive(Deserialize)]
@@ -253,6 +306,7 @@ fn poll_snapshot() -> SoundSnapshot {
     let mut default_sink: Option<String> = None;
     let mut default_source: Option<String> = None;
     let mut clients: HashMap<u64, &HashMap<String, serde_json::Value>> = HashMap::new();
+    let mut hardware_mutes: HashMap<u64, HashMap<u64, bool>> = HashMap::new();
 
     for object in &objects {
         match object.ty.as_str() {
@@ -291,6 +345,23 @@ fn poll_snapshot() -> SoundSnapshot {
                     }
                 }
             }
+            "PipeWire:Interface:Device" => {
+                let routes = object
+                    .info
+                    .as_ref()
+                    .and_then(|info| info.params.as_ref())
+                    .map(|params| &params.routes);
+
+                if let Some(routes) = routes {
+                    hardware_mutes.insert(
+                        object.id as u64,
+                        routes
+                            .iter()
+                            .filter_map(|route| Some((route.device?, route.props.mute)))
+                            .collect(),
+                    );
+                }
+            }
             "PipeWire:Interface:Client" => {
                 if let Some(props) = object.info.as_ref().and_then(|info| info.props.as_ref()) {
                     clients.insert(object.id as u64, props);
@@ -321,7 +392,9 @@ fn poll_snapshot() -> SoundSnapshot {
                 } else {
                     default_source.as_deref() == Some(node_name)
                 };
-                let (volume, muted) = get_volume(object.id);
+                let (volume, node_muted) = node_volume(object);
+                let muted = node_muted
+                    || (media_class == "Audio/Source" && hardware_muted(props, &hardware_mutes));
 
                 let device = Device {
                     id: object.id,
@@ -358,7 +431,7 @@ fn poll_snapshot() -> SoundSnapshot {
                 let app_name = str_prop(props, "application.name").map(str::to_string);
                 let icon = icon_name.clone().or_else(|| binary.clone());
 
-                let (volume, muted) = get_volume(object.id);
+                let (volume, muted) = node_volume(object);
 
                 snapshot.streams.push(Stream {
                     ids: vec![object.id],

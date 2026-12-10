@@ -387,8 +387,7 @@ fn poll_snapshot() -> SoundSnapshot {
                     default_source.as_deref() == Some(node_name)
                 };
                 let (volume, node_muted) = node_volume(object);
-                let muted = node_muted
-                    || (media_class == "Audio/Source" && hardware_muted(props, &hardware_mutes));
+                let muted = node_muted || hardware_muted(props, &hardware_mutes);
 
                 let device = Device {
                     id: object.id,

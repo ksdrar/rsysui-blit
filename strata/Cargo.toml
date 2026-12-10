@@ -1,0 +1,15 @@
+[package]
+name = "strata"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+common = { path = "../common" }
+blit-ui = { workspace = true }
+blit-gui = { workspace = true }
+blit-widget = { workspace = true }
+blit-desktop = { workspace = true }
+blit-text-parley = { workspace = true }
+saphyr = { workspace = true }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

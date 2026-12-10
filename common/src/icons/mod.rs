@@ -1,10 +1,8 @@
 use std::{
     collections::{HashMap, HashSet},
     path::{Path, PathBuf},
-    sync::{Arc, LazyLock, Mutex},
+    sync::{Arc, LazyLock, Mutex, OnceLock},
 };
-
-use crate::settings::SETTINGS;
 
 mod decode;
 
@@ -68,75 +66,93 @@ struct ThemeCtx {
     visiting: HashSet<String>,
 }
 
-/// directories of the configured theme and its parents, resolved once
-static THEME_DIRS: LazyLock<Vec<DirMeta>> = LazyLock::new(|| {
-    let mut ctx = ThemeCtx::default();
+struct IconTheme {
+    dirs: Vec<DirMeta>,
+    cache: Mutex<HashMap<String, HashMap<SizeKey, Option<Arc<Icon>>>>>,
+}
 
-    let mut dirs = resolve_theme(&SETTINGS.icon_theme, &mut ctx);
-
-    if dirs.is_empty() && SETTINGS.icon_theme != "hicolor" {
-        dirs = resolve_theme("hicolor", &mut ctx);
-    }
-
-    dirs
-});
+static THEME: OnceLock<IconTheme> = OnceLock::new();
 
 type SizeKey = (usize, usize);
 
-static LOOKUP_CACHE: LazyLock<Mutex<HashMap<String, HashMap<SizeKey, Option<Arc<Icon>>>>>> =
-    LazyLock::new(|| Mutex::new(HashMap::new()));
+/// resolves the theme directories for `theme` (falling back to hicolor) and
+/// parses the theme indexes now instead of on the first lookup
+pub fn init(theme: &str) {
+    _ = THEME.set(IconTheme::new(theme));
+}
 
-/// parses the theme index now instead of on the first lookup
-pub fn init() {
-    _ = &*THEME_DIRS;
+fn theme() -> &'static IconTheme {
+    THEME.get_or_init(|| IconTheme::new("hicolor"))
+}
+
+impl IconTheme {
+    fn new(theme: &str) -> Self {
+        let mut ctx = ThemeCtx::default();
+
+        let mut dirs = resolve_theme(theme, &mut ctx);
+
+        if dirs.is_empty() && theme != "hicolor" {
+            dirs = resolve_theme("hicolor", &mut ctx);
+        }
+
+        Self {
+            dirs,
+            cache: Mutex::new(HashMap::new()),
+        }
+    }
+
+    fn find(&self, icon: &str, size: usize, scale: usize) -> Option<Arc<Icon>> {
+        if let Some(cached) = self
+            .cache
+            .lock()
+            .unwrap()
+            .get(icon)
+            .and_then(|sizes| sizes.get(&(size, scale)))
+        {
+            return cached.clone();
+        }
+
+        // exact size and scale first, then the closest directory
+        let mut candidates: Vec<(bool, usize, &DirMeta)> = self
+            .dirs
+            .iter()
+            .map(|dir| {
+                let distance = if directory_matches_size(dir, size, scale) {
+                    0
+                } else {
+                    directory_size_distance(dir, size, scale)
+                };
+
+                (dir.scale != scale, distance, dir)
+            })
+            .collect();
+
+        candidates.sort_by_key(|(scale_mismatch, distance, _)| (*scale_mismatch, *distance));
+
+        let result = candidates
+            .into_iter()
+            .find_map(|(_, _, dir)| probe_dir(&dir.path, icon))
+            .or_else(|| {
+                XDG_DATA_DIRS
+                    .iter()
+                    .find_map(|root| probe_dir(Path::new(root), icon))
+            })
+            .map(Arc::new);
+
+        self.cache
+            .lock()
+            .unwrap()
+            .entry(icon.to_string())
+            .or_default()
+            .insert((size, scale), result.clone());
+
+        result
+    }
 }
 
 pub fn find(icon: &str, size: usize, scale: usize) -> Option<Arc<Icon>> {
-    if let Some(cached) = LOOKUP_CACHE
-        .lock()
-        .unwrap()
-        .get(icon)
-        .and_then(|sizes| sizes.get(&(size, scale)))
-    {
-        return cached.clone();
-    }
-
-    // exact size and scale first, then the closest directory
-    let mut candidates: Vec<(bool, usize, &DirMeta)> = THEME_DIRS
-        .iter()
-        .map(|dir| {
-            let distance = if directory_matches_size(dir, size, scale) {
-                0
-            } else {
-                directory_size_distance(dir, size, scale)
-            };
-
-            (dir.scale != scale, distance, dir)
-        })
-        .collect();
-
-    candidates.sort_by_key(|(scale_mismatch, distance, _)| (*scale_mismatch, *distance));
-
-    let result = candidates
-        .into_iter()
-        .find_map(|(_, _, dir)| probe_dir(&dir.path, icon))
-        .or_else(|| {
-            XDG_DATA_DIRS
-                .iter()
-                .find_map(|root| probe_dir(Path::new(root), icon))
-        })
-        .map(Arc::new);
-
-    LOOKUP_CACHE
-        .lock()
-        .unwrap()
-        .entry(icon.to_string())
-        .or_default()
-        .insert((size, scale), result.clone());
-
-    result
+    theme().find(icon, size, scale)
 }
-
 fn probe_dir(dir: &Path, name: &str) -> Option<Icon> {
     for (extension, svg) in [("svg", true), ("png", false)] {
         let path = dir.join(format!("{name}.{extension}"));

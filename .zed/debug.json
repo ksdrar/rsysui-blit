@@ -28,5 +28,15 @@
 		},
 		"program": "target/debug/launcher",
 		"sourceLanguages": ["rust"]
+	},
+	{
+		"label": "Debug strata",
+		"adapter": "GDB",
+		"build": {
+			"command": "cargo",
+			"args": ["build", "-p", "strata"]
+		},
+		"program": "target/debug/strata",
+		"sourceLanguages": ["rust"]
 	}
 ]

@@ -1,10 +1,7 @@
 use std::{cmp::Reverse, collections::BinaryHeap, process::Stdio};
 
-use crate::{
-    icons,
-    plugins::{ComboKey, Entry, ExecuteResult, Match, MatchResult, MatchScore, Plugin, Row},
-};
-use common::cmd;
+use crate::plugins::{ComboKey, Entry, ExecuteResult, Match, MatchResult, MatchScore, Plugin, Row};
+use common::{cmd, icons};
 use nucleo_matcher::Utf32Str;
 use serde::{Deserialize, Serialize};
 

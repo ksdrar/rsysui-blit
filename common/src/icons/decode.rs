@@ -5,7 +5,7 @@ use std::{
 
 use blit_gui::image::{ImageData, ImageFormat, ImagePixels};
 
-use crate::icons::Icon;
+use super::Icon;
 
 static SVG_OPTIONS: LazyLock<resvg::usvg::Options<'static>> =
     LazyLock::new(resvg::usvg::Options::default);

@@ -17,5 +17,3 @@ nucleo-matcher = "0.3"
 rink-core = "0.9"
 postcard = { version = "1", features = ["alloc"] }
 serde = { version = "1", features = ["derive"] }
-image = { version = "0.25", default-features = false, features = ["png"] }
-resvg = "0.49"

@@ -31,8 +31,9 @@ use blit_widget::{
 };
 use common::settings::ColorExt as _;
 
+use common::icons::{self, Icon};
+
 use crate::{
-    icons::Icon,
     plugins::{
         ComboKey, Entry, ExecuteResult, Match, MatchResult, MatchScore, Plugin, Row,
         applications::ApplicationsPlugin, custom_commands::CustomCommandsPlugin, rink::RinkPlugin,
@@ -41,7 +42,6 @@ use crate::{
     settings::SETTINGS,
 };
 
-mod icons;
 mod lock;
 mod plugins;
 mod settings;
@@ -57,7 +57,7 @@ fn main() {
         return;
     };
 
-    icons::init();
+    icons::init(&SETTINGS.icon_theme);
 
     blit_desktop::layer::run_layer::<App, _, _>(LayerConfig {
         namespace: "ksdrar.launcher".into(),
@@ -616,7 +616,7 @@ fn run_icon_worker(
                 if batch.len() == 1 {
                     let key = &batch[0];
 
-                    if let Some(image) = crate::icons::decode(&key.icon, key.size) {
+                    if let Some(image) = icons::decode(&key.icon, key.size) {
                         data.lock().unwrap().insert(key.clone(), image);
                     }
                 } else {
@@ -634,7 +634,7 @@ fn run_icon_worker(
                                 let mut local = Vec::with_capacity(chunk.len());
 
                                 for key in chunk {
-                                    if let Some(image) = crate::icons::decode(&key.icon, key.size) {
+                                    if let Some(image) = icons::decode(&key.icon, key.size) {
                                         local.push((key.clone(), image));
                                     }
                                 }
@@ -882,7 +882,7 @@ fn build_entry(
     let background_alpha = if selected {
         Some(38)
     } else if press.hovered {
-        Some(19)
+        Some(13)
     } else {
         None
     };

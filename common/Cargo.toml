@@ -6,3 +6,5 @@ edition = "2024"
 [dependencies]
 blit-gui = { workspace = true }
 saphyr = { workspace = true }
+image = { version = "0.25", default-features = false, features = ["png"] }
+resvg = "0.49"

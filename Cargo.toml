@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["common", "bar", "overlays", "launcher"]
+members = ["common", "bar", "overlays", "launcher", "strata"]
 
 [workspace.dependencies]
 blit-ui = { path = "../blit/blit" }

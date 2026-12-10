@@ -6,7 +6,7 @@ pub mod sinks;
 
 use std::sync::Arc;
 
-use crate::icons::Icon;
+use common::icons::Icon;
 
 #[derive(Clone)]
 pub struct Match {

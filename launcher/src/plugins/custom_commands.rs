@@ -1,10 +1,9 @@
 use std::{collections::HashMap, process::Stdio};
 
-use common::cmd;
+use common::{cmd, icons};
 use nucleo_matcher::Utf32Str;
 
 use crate::{
-    icons,
     plugins::{ComboKey, Entry, ExecuteResult, Match, MatchResult, MatchScore, Plugin, Row},
     settings::{CustomCommand, CustomCommandsGroup, SETTINGS},
 };

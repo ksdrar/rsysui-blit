@@ -253,6 +253,8 @@ dependencies = [
  "common",
  "nestify",
  "saphyr",
+ "smol",
+ "zbus",
 ]
 
 [[package]]

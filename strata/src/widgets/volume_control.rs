@@ -2,7 +2,7 @@ use std::{
     collections::HashMap,
     process::Stdio,
     sync::{
-        Arc, Mutex,
+        Mutex,
         mpsc::{self, Receiver, Sender},
     },
     time::{Duration, Instant},
@@ -22,7 +22,11 @@ use blit_widget::{
     layout::{Align, Justify, flex},
     popover::{Popover, PopoverState},
 };
-use common::{cmd, settings::ColorExt as _};
+use common::{
+    audio::{self, wpctl},
+    cmd,
+    settings::ColorExt as _,
+};
 use serde::Deserialize;
 
 use crate::settings::SETTINGS;
@@ -85,13 +89,13 @@ impl SoundSnapshot {
     }
 }
 
-pub fn start(
-    proxy: blit_desktop::EventLoopProxy<()>,
-    receiver: Receiver<SoundAction>,
-) -> Arc<Mutex<Arc<SoundSnapshot>>> {
-    let snapshot = Arc::new(Mutex::new(Arc::new(SoundSnapshot::default())));
-    let thread_snapshot = snapshot.clone();
+pub static SNAPSHOT: Mutex<SoundSnapshot> = Mutex::new(SoundSnapshot {
+    sinks: Vec::new(),
+    sources: Vec::new(),
+    streams: Vec::new(),
+});
 
+pub fn start(proxy: blit_desktop::EventLoopProxy<()>, receiver: Receiver<SoundAction>) {
     std::thread::Builder::new()
         .name("strata-sound".to_string())
         .spawn(move || {
@@ -102,9 +106,9 @@ pub fn start(
                 let next = poll_snapshot();
 
                 {
-                    let mut current = thread_snapshot.lock().unwrap();
+                    let mut current = SNAPSHOT.lock().unwrap();
 
-                    if **current != next {
+                    if *current != next {
                         last_sent.retain(|id, percent| {
                             let volume = next
                                 .sinks
@@ -122,7 +126,7 @@ pub fn start(
                             volume.map(|volume| (volume * 100.).round().clamp(0., 100.) as u8)
                                 == Some(*percent)
                         });
-                        *current = Arc::new(next);
+                        *current = next;
                         _ = proxy.send_event(());
                     }
                 }
@@ -141,8 +145,6 @@ pub fn start(
             }
         })
         .unwrap();
-
-    snapshot
 }
 
 fn handle_action(action: SoundAction, last_sent: &mut HashMap<u32, u8>) {
@@ -167,14 +169,6 @@ fn handle_action(action: SoundAction, last_sent: &mut HashMap<u32, u8>) {
             }
         }
     }
-}
-
-fn wpctl(args: &[&str]) {
-    _ = std::process::Command::new("wpctl")
-        .args(args)
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status();
 }
 
 fn dispatch(action: SoundAction) {
@@ -557,7 +551,7 @@ pub fn build_widget(
         device_section(
             &mut container,
             device,
-            volume_icon(device.volume, device.muted),
+            audio::volume_icon(device.volume, device.muted),
             output_picker,
             &snapshot.sinks,
             optimistic,
@@ -812,7 +806,7 @@ fn stream_section<L: blit::Layout<Context>>(
     volume_row(
         section.child().ui(),
         &stream.ids,
-        volume_icon(stream.volume, stream.muted),
+        audio::volume_icon(stream.volume, stream.muted),
         stream.volume,
         stream.muted,
         optimistic,
@@ -1042,17 +1036,4 @@ fn icon_handle(
         common::icons::find(icon_name, APP_ICON_SIZE as usize, scale as usize)
             .and_then(|icon| common::icons::decode(&icon, size))
     })
-}
-fn volume_icon(volume: f32, muted: bool) -> &'static str {
-    let percent = (volume * 100.0).round() as u32;
-
-    if muted {
-        "󰝟"
-    } else if percent < 33 {
-        "󰕿"
-    } else if percent < 66 {
-        "󰖀"
-    } else {
-        "󰕾"
-    }
 }

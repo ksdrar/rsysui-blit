@@ -1,53 +1,21 @@
-use blit::Ui;
-use blit_gui::{
-    color::Color,
-    rectangle::Rectangle,
-    style::Fill,
-    text::{Text, TextOptions, TextStyle},
-};
-use blit_widget::layout::flex;
-use common::{cmd, settings::ColorExt as _};
+use std::{collections::HashMap, time::Duration};
 
-use crate::{
-    settings::SETTINGS,
-    state::{BluetoothState, STATE},
-};
+use blit::Ui;
+use zbus::{Connection, OwnedObjectPath, OwnedVariant, Proxy};
+
+use crate::state::{BluetoothState, STATE};
+
+use super::status_icon;
 
 type Context = blit_desktop::DesktopContext<blit_desktop::wgpu::Backend>;
 
+type ManagedObjects = HashMap<OwnedObjectPath, HashMap<String, HashMap<String, OwnedVariant>>>;
+
 pub fn build_widget(ui: Ui<'_, Context>, state: &BluetoothState) {
-    let mut container = ui.layout(
-        flex::row()
-            .align(blit_widget::layout::Align::Center)
-            .justify(blit_widget::layout::Justify::Center),
-    );
-
-    container.insert(Rectangle::new().background(Fill::Solid(Color::TRANSPARENT)));
-
-    let mut container = container
-        .child()
-        .item(flex::item().width(32.).height(32.))
-        .ui()
-        .layout(
-            flex::row()
-                .align(blit_widget::layout::Align::Center)
-                .justify(blit_widget::layout::Justify::Center),
-        );
-
-    container.insert(Rectangle::new().background(Fill::Solid(Color::TRANSPARENT)));
-
-    container.child().item(flex::item().width(32.)).insert(
-        Text::new(&state.label)
-            .style(TextStyle::new().color(if state.active {
-                SETTINGS.colors.on_primary_container
-            } else {
-                SETTINGS.colors.on_primary_container.with_alpha(97)
-            }))
-            .options(TextOptions::new().horizontal_align(blit_gui::text::HorizontalAlign::Center)),
-    );
+    status_icon(ui, state.label, state.active);
 }
 
-#[derive(PartialEq)]
+#[derive(Clone, Copy, PartialEq)]
 enum BluetoothStatus {
     Off,
     Idle,
@@ -59,63 +27,20 @@ pub fn run_background_thread() {
     std::thread::Builder::new()
         .name("bluetooth".to_string())
         .spawn(move || {
-            let mut controller_info_cmd = cmd!("bluetoothctl", "show");
-            let mut connected_devices_cmd = cmd!("bluetoothctl", "devices", "Connected");
+            let delay = Duration::from_secs(1);
 
-            let delay = std::time::Duration::from_secs(1);
-
+            let mut connection = None;
             let mut previous: Option<BluetoothStatus> = None;
 
             loop {
-                let result = 'blk: {
-                    let Ok(controller_info) = controller_info_cmd.output() else {
-                        break 'blk BluetoothStatus::Off;
-                    };
+                let result = smol::block_on(query(&mut connection)).unwrap_or(BluetoothStatus::Off);
 
-                    let controller_info = std::str::from_utf8(&controller_info.stdout).unwrap();
-
-                    if controller_info
-                        .lines()
-                        .map(|it| it.trim())
-                        .find(|it| it.starts_with("Powered: "))
-                        .and_then(|it| if &it[9..] == "yes" { Some(()) } else { None })
-                        .is_none()
-                    {
-                        break 'blk BluetoothStatus::Off;
-                    }
-
-                    let Ok(connected_devices) = connected_devices_cmd.output() else {
-                        break 'blk BluetoothStatus::Idle;
-                    };
-
-                    let connected_devices = std::str::from_utf8(&connected_devices.stdout).unwrap();
-
-                    if connected_devices.trim().is_empty() {
-                        if controller_info
-                            .lines()
-                            .map(|it| it.trim())
-                            .find(|it| it.starts_with("Discovering: "))
-                            .and_then(|it| if &it[13..] == "yes" { Some(()) } else { None })
-                            .is_some()
-                        {
-                            break 'blk BluetoothStatus::Discovering;
-                        } else {
-                            break 'blk BluetoothStatus::Idle;
-                        }
-                    } else {
-                        break 'blk BluetoothStatus::Connected;
-                    }
-                };
-
-                let result = Some(result);
-
-                if previous != result {
-                    let label = match result.as_ref() {
-                        Some(BluetoothStatus::Off) => "󰂲",
-                        Some(BluetoothStatus::Idle) => "󰂯",
-                        Some(BluetoothStatus::Connected) => "󰂱",
-                        Some(BluetoothStatus::Discovering) => "󰂳",
-                        _ => unreachable!(),
+                if previous != Some(result) {
+                    let label = match result {
+                        BluetoothStatus::Off => "󰂲",
+                        BluetoothStatus::Idle => "󰂯",
+                        BluetoothStatus::Connected => "󰂱",
+                        BluetoothStatus::Discovering => "󰂳",
                     };
 
                     {
@@ -123,11 +48,11 @@ pub fn run_background_thread() {
 
                         state.bluetooth = BluetoothState {
                             label,
-                            active: result != Some(BluetoothStatus::Off),
+                            active: result != BluetoothStatus::Off,
                         };
                     }
 
-                    previous = result;
+                    previous = Some(result);
 
                     crate::refresh::broadcast();
                 }
@@ -136,4 +61,65 @@ pub fn run_background_thread() {
             }
         })
         .unwrap();
+}
+
+/// reads BlueZ's object tree over the system bus; the connection is dropped on failure so the next poll reconnects
+async fn query(connection: &mut Option<Connection>) -> Option<BluetoothStatus> {
+    if connection.is_none() {
+        *connection = Connection::system().await.ok();
+    }
+
+    let objects = managed_objects(connection.as_ref()?).await;
+
+    if objects.is_err() {
+        *connection = None;
+    }
+
+    Some(status(&objects.ok()?))
+}
+
+async fn managed_objects(connection: &Connection) -> zbus::Result<ManagedObjects> {
+    Proxy::new(
+        connection,
+        "org.bluez",
+        "/",
+        "org.freedesktop.DBus.ObjectManager",
+    )
+    .await?
+    .call("GetManagedObjects", &())
+    .await
+}
+
+fn status(objects: &ManagedObjects) -> BluetoothStatus {
+    let mut powered = false;
+    let mut discovering = false;
+    let mut connected = false;
+
+    for interfaces in objects.values() {
+        if let Some(adapter) = interfaces.get("org.bluez.Adapter1") {
+            powered |= flag(adapter, "Powered");
+            discovering |= flag(adapter, "Discovering");
+        }
+
+        if let Some(device) = interfaces.get("org.bluez.Device1") {
+            connected |= flag(device, "Connected");
+        }
+    }
+
+    if !powered {
+        BluetoothStatus::Off
+    } else if connected {
+        BluetoothStatus::Connected
+    } else if discovering {
+        BluetoothStatus::Discovering
+    } else {
+        BluetoothStatus::Idle
+    }
+}
+
+fn flag(properties: &HashMap<String, OwnedVariant>, name: &str) -> bool {
+    properties
+        .get(name)
+        .and_then(|value| value.downcast_ref::<bool>().ok())
+        .unwrap_or(false)
 }

@@ -663,12 +663,15 @@ fn compute(state: &Arc<Mutex<State>>, plugins: &[Arc<Mutex<dyn Plugin>>], query:
             }
         }
 
-        matches.sort_by(|a, b| a.1.group_name.cmp(&b.1.group_name));
-        matches.sort_by(|a, b| match (&a.1.score, &b.1.score) {
-            (MatchScore::Exact, MatchScore::Exact) => std::cmp::Ordering::Equal,
-            (MatchScore::Exact, _) => std::cmp::Ordering::Less,
-            (_, MatchScore::Exact) => std::cmp::Ordering::Greater,
-            (MatchScore::Number(sa), MatchScore::Number(sb)) => sb.cmp(sa),
+        matches.sort_by(|a, b| {
+            let by_score = match (&a.1.score, &b.1.score) {
+                (MatchScore::Exact, MatchScore::Exact) => std::cmp::Ordering::Equal,
+                (MatchScore::Exact, _) => std::cmp::Ordering::Less,
+                (_, MatchScore::Exact) => std::cmp::Ordering::Greater,
+                (MatchScore::Number(sa), MatchScore::Number(sb)) => sb.cmp(sa),
+            };
+
+            by_score.then_with(|| a.1.group_name.cmp(&b.1.group_name))
         });
     }
 

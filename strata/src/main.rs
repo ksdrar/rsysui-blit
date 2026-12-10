@@ -1,9 +1,6 @@
 use std::{
     collections::HashMap,
-    sync::{
-        Arc, Mutex,
-        mpsc::{self, Sender},
-    },
+    sync::mpsc::{self, Sender},
     time::Instant,
 };
 
@@ -24,7 +21,7 @@ use blit_widget::{
     popover::PopoverState,
 };
 
-use crate::widgets::volume_control::{self, SoundAction, SoundSnapshot};
+use crate::widgets::volume_control::{self, SoundAction};
 
 mod settings;
 mod widgets;
@@ -81,7 +78,6 @@ fn main() {
 struct App {
     input_picker: PopoverState,
     output_picker: PopoverState,
-    sound: Arc<Mutex<Arc<SoundSnapshot>>>,
     sound_actions: Sender<SoundAction>,
     optimistic: HashMap<u32, (f32, Instant)>,
     icons: HashMap<String, Option<ImageHandle>>,
@@ -91,12 +87,13 @@ impl App {
     fn new(proxy: blit_desktop::EventLoopProxy<()>) -> Self {
         let (sound_actions, receiver) = mpsc::channel();
 
+        volume_control::start(proxy, receiver);
+
         Self {
             input_picker: PopoverState::new(),
             output_picker: PopoverState::new(),
             sound_actions,
             optimistic: HashMap::new(),
-            sound: volume_control::start(proxy, receiver),
             icons: HashMap::new(),
         }
     }
@@ -124,7 +121,7 @@ impl Application for App {
             BACKGROUND_ALPHA,
         ))));
 
-        let snapshot = { self.sound.lock().unwrap().clone() };
+        let snapshot = volume_control::SNAPSHOT.lock().unwrap();
 
         volume_control::build_widget(
             root.child()

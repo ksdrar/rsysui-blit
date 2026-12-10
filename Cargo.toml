@@ -12,5 +12,3 @@ blit-text-parley = { path = "../blit/gui/text-parley" }
 nestify = "0.3.3"
 saphyr = "0.4.1"
 
-[profile.release]
-debug = true

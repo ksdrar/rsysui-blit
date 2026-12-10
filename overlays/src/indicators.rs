@@ -1,10 +1,9 @@
 use std::{
-    process::Stdio,
     sync::{LazyLock, Mutex},
     time::{Duration, Instant},
 };
 
-use common::cmd;
+use common::audio;
 use smol::stream::StreamExt;
 
 use crate::settings::SETTINGS;
@@ -112,40 +111,17 @@ async fn run_dbus(proxy: blit_desktop::EventLoopProxy<Message>) -> zbus::Result<
             ("/ksdrar/dbus/Volume", "ksdrar.Volume", action) => {
                 let handled = match action {
                     "Up" => {
-                        _ = cmd!(
-                            "wpctl",
-                            "set-volume",
-                            "-l",
-                            "1",
-                            "@DEFAULT_AUDIO_SINK@",
-                            "0.1+"
-                        )
-                        .stdout(Stdio::null())
-                        .stderr(Stdio::null())
-                        .status();
+                        audio::wpctl(&["set-volume", "-l", "1", "@DEFAULT_AUDIO_SINK@", "0.1+"]);
 
                         true
                     }
                     "Down" => {
-                        _ = cmd!(
-                            "wpctl",
-                            "set-volume",
-                            "-l",
-                            "1",
-                            "@DEFAULT_AUDIO_SINK@",
-                            "0.1-"
-                        )
-                        .stdout(Stdio::null())
-                        .stderr(Stdio::null())
-                        .status();
+                        audio::wpctl(&["set-volume", "-l", "1", "@DEFAULT_AUDIO_SINK@", "0.1-"]);
 
                         true
                     }
                     "ToggleMute" => {
-                        _ = cmd!("wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "toggle")
-                            .stdout(Stdio::null())
-                            .stderr(Stdio::null())
-                            .status();
+                        audio::wpctl(&["set-mute", "@DEFAULT_AUDIO_SINK@", "toggle"]);
 
                         true
                     }
@@ -194,44 +170,18 @@ fn brightness_levels() -> Vec<usize> {
 }
 
 fn show_volume(proxy: &blit_desktop::EventLoopProxy<Message>) {
-    let Some((percent, muted)) = volume_state() else {
+    let Some((percent, muted)) = audio::get_volume("@DEFAULT_AUDIO_SINK@") else {
         return;
     };
 
     show(
         proxy,
         Indicator::Levels {
-            icon: volume_icon(percent, muted),
-            percent: percent as f32,
+            icon: audio::volume_icon(percent, muted),
+            percent,
             muted,
         },
     );
-}
-
-fn volume_state() -> Option<(f64, bool)> {
-    let output = cmd!("wpctl", "get-volume", "@DEFAULT_AUDIO_SINK@")
-        .output()
-        .ok()?;
-
-    let output = String::from_utf8_lossy(&output.stdout);
-
-    let mut split = output.split_whitespace();
-
-    let percent = split.nth(1)?.parse::<f64>().ok()?;
-
-    Some((percent, split.next() == Some("[MUTED]")))
-}
-
-fn volume_icon(percent: f64, muted: bool) -> &'static str {
-    if muted {
-        "󰝟"
-    } else if percent < 0.33 {
-        "󰕿"
-    } else if percent < 0.66 {
-        "󰖀"
-    } else {
-        "󰕾"
-    }
 }
 
 fn brightness_icon(percent: f32) -> &'static str {

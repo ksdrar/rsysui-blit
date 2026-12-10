@@ -62,10 +62,10 @@ fn main() {
                        proxy: blit_desktop::EventLoopProxy<()>,
                        _: blit_desktop::TaskScope<App>| {
             let text = blit_text_parley::Backend::default();
-            let mut families = Vec::new();
-            families.push(FontFamilyName::named("RecMonoLinear Nerd Font Propo"));
-
-            let text = text.font(FontId::default(), families);
+            let text = text.font(
+                FontId::default(),
+                [FontFamilyName::named("RecMonoLinear Nerd Font Propo")],
+            );
             let config = wgpu::Config {
                 clear_color: Color::TRANSPARENT,
                 ..wgpu::Config::default()

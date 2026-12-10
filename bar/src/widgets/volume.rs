@@ -11,7 +11,7 @@ use blit_gui::{
     text::{Text, TextOptions, TextStyle},
 };
 use blit_widget::{interact, layout::flex};
-use common::{cmd, settings::ColorExt as _};
+use common::{audio, cmd, settings::ColorExt as _};
 
 use crate::{
     settings::SETTINGS,
@@ -118,54 +118,17 @@ pub fn run_background_thread() {
     std::thread::Builder::new()
         .name("volume".to_string())
         .spawn(move || {
-            let mut command = cmd!("wpctl", "get-volume", "@DEFAULT_AUDIO_SINK@");
-
             let mut previous = None;
             let delay = std::time::Duration::from_millis(250);
 
             loop {
-                let result: Option<(u8, bool)> = {
-                    if let Ok(output) = command.output() {
-                        let stdout = std::str::from_utf8(&output.stdout).unwrap();
-
-                        let mut split = stdout.split_whitespace();
-
-                        if let Some(Ok(volume)) = split
-                            .nth(1)
-                            .map(|it| it.parse::<f32>().map(|it| it * 100f32))
-                        {
-                            let muted = split.next();
-
-                            Some((volume.floor() as u8, muted == Some("[MUTED]")))
-                        } else {
-                            None
-                        }
-                    } else {
-                        None
-                    }
-                };
+                let result = audio::get_volume("@DEFAULT_AUDIO_SINK@");
 
                 if result != previous {
-                    let mut muted = false;
+                    let (volume, muted) = result.unwrap_or((0.0, true));
 
-                    let label = match &result {
-                        Some((volume, m)) => {
-                            if *m {
-                                muted = true;
-                                "󰝟"
-                            } else if *volume < 33 {
-                                "󰕿"
-                            } else if *volume < 66 {
-                                "󰖀"
-                            } else {
-                                "󰕾"
-                            }
-                        }
-                        None => {
-                            muted = true;
-                            "󰝟"
-                        }
-                    };
+                    let label = audio::volume_icon(volume, muted);
+
                     {
                         let mut state = STATE.lock().unwrap();
 

@@ -1,4 +1,9 @@
-use std::{io::BufRead, process::Stdio};
+use std::{
+    io::BufRead,
+    process::Stdio,
+    sync::mpsc,
+    time::{Duration, Instant},
+};
 
 use blit::{Corners, Sides, Ui};
 use blit_gui::{
@@ -94,7 +99,22 @@ pub fn build_widget(ui: Ui<'_, Context>, state: &WorkspacesState) {
     }
 }
 
+fn publish(workspaces: &mut Vec<Workspace>, active_workspace: u8) {
+    workspaces.sort_unstable_by_key(|it| it.id);
+
+    {
+        let mut state = STATE.lock().unwrap();
+
+        state.workspaces.workspaces.clone_from(workspaces);
+        state.workspaces.active = active_workspace;
+    }
+
+    crate::refresh::broadcast();
+}
+
 pub fn run_background_thread() {
+    const DEBOUNCE: Duration = Duration::from_millis(20);
+
     std::thread::Builder::new()
         .name("workspaces".to_string())
         .spawn(move || {
@@ -171,10 +191,43 @@ pub fn run_background_thread() {
                 ))
                 .expect("Could not connect to Hyprland socket");
 
-                let reader = std::io::BufReader::new(stream);
-                let mut lines = reader.lines();
+                let (lines_tx, lines_rx) = mpsc::channel::<String>();
+                std::thread::Builder::new()
+                    .name("workspaces-reader".to_string())
+                    .spawn(move || {
+                        let reader = std::io::BufReader::new(stream);
+                        for line in reader.lines() {
+                            let Ok(line) = line else { break };
+                            if lines_tx.send(line).is_err() {
+                                break;
+                            }
+                        }
+                    })
+                    .unwrap();
 
-                while let Some(Ok(line)) = lines.next() {
+                let mut deadline: Option<Instant> = None;
+
+                loop {
+                    let line = match deadline {
+                        Some(until) => {
+                            match lines_rx
+                                .recv_timeout(until.saturating_duration_since(Instant::now()))
+                            {
+                                Ok(line) => line,
+                                Err(mpsc::RecvTimeoutError::Timeout) => {
+                                    publish(&mut workspaces, active_workspace);
+                                    deadline = None;
+                                    continue;
+                                }
+                                Err(mpsc::RecvTimeoutError::Disconnected) => break,
+                            }
+                        }
+                        None => match lines_rx.recv() {
+                            Ok(line) => line,
+                            Err(_) => break,
+                        },
+                    };
+
                     let mut send = false;
                     if let Some(fm) = line.strip_prefix("focusedmon>>") {
                         let mut split = fm.split(",");
@@ -275,20 +328,15 @@ pub fn run_background_thread() {
                     }
 
                     if send {
-                        workspaces.sort_unstable_by_key(|it| it.id);
-
-                        {
-                            let mut state = STATE.lock().unwrap();
-
-                            state.workspaces.workspaces.clone_from(&workspaces);
-                            state.workspaces.active = active_workspace;
-                        }
-
-                        crate::refresh::broadcast();
+                        deadline = Some(Instant::now() + DEBOUNCE);
                     }
                 }
 
-                std::thread::sleep(std::time::Duration::from_secs(1));
+                if deadline.is_some() {
+                    publish(&mut workspaces, active_workspace);
+                }
+
+                std::thread::sleep(Duration::from_secs(1));
             }
         })
         .unwrap();

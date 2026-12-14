@@ -46,7 +46,7 @@ fn dispatch(action: VolumeAction) {
         "busctl",
         "--user",
         "call",
-        "ksdrar.sysui.dbus",
+        "ksdrar.overlays.dbus",
         "/ksdrar/dbus/Volume",
         "ksdrar.Volume",
         member

@@ -77,7 +77,7 @@ fn show(proxy: &blit_desktop::EventLoopProxy<Message>, indicator: Indicator) {
 
 async fn run_dbus(proxy: blit_desktop::EventLoopProxy<Message>) -> zbus::Result<()> {
     let connection = zbus::Connection::session().await?;
-    connection.request_name("ksdrar.sysui.dbus").await?;
+    connection.request_name("ksdrar.overlays.dbus").await?;
 
     let brightness_levels = brightness_levels();
 

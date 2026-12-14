@@ -1,7 +1,7 @@
 [
 	{
 		"label": "Debug bar",
-		"adapter": "GDB",
+		"adapter": "CodeLLDB",
 		"build": {
 			"command": "cargo",
 			"args": ["build", "-p", "bar"]
@@ -11,7 +11,7 @@
 	},
 	{
 		"label": "Debug overlays",
-		"adapter": "GDB",
+		"adapter": "CodeLLDB",
 		"build": {
 			"command": "cargo",
 			"args": ["build", "-p", "overlays"]
@@ -21,7 +21,7 @@
 	},
 	{
 		"label": "Debug launcher",
-		"adapter": "GDB",
+		"adapter": "CodeLLDB",
 		"build": {
 			"command": "cargo",
 			"args": ["build", "-p", "launcher"]
@@ -31,7 +31,7 @@
 	},
 	{
 		"label": "Debug strata",
-		"adapter": "GDB",
+		"adapter": "CodeLLDB",
 		"build": {
 			"command": "cargo",
 			"args": ["build", "-p", "strata"]

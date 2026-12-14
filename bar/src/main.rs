@@ -77,9 +77,7 @@ fn main() {
 
             (App, DesktopContext::new_detached(graphics))
         },
-        output_settings: |output: &blit_desktop::layer::LayerOutput| {
-            LayerSettingsOverrides::default().size(output.logical_size.unwrap().0 as u32, 32)
-        },
+        output_settings: |_: &blit_desktop::layer::LayerOutput| LayerSettingsOverrides::default(),
     })
     .unwrap();
 }

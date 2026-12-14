@@ -55,7 +55,7 @@ fn main() {
         namespace: "ksdrar.overlays".into(),
         layer: Layer::Overlay,
         anchor: LayerAnchor::BOTTOM | LayerAnchor::LEFT,
-        size: (0, 0),
+        size: (SURFACE_SIZE.0, SURFACE_SIZE.1),
         exclusive_zone: -1,
         input_region: InputRegion::Empty,
         margin: Margin::default(),

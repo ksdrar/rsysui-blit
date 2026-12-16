@@ -10,7 +10,7 @@ use blit_desktop::{
 use blit_gui::{
     color::Color,
     rectangle::Rectangle,
-    style::{Border, BorderRadius, Fill, GradientStop, LinearGradient},
+    style::{Border, Fill, GradientStop, LinearGradient},
     text::{FontId, HorizontalAlign, Text, TextOptions, TextStyle, VerticalAlign},
 };
 use blit_text_parley::parley::FontFamilyName;
@@ -216,11 +216,8 @@ fn levels_widget(ui: Ui<'_, Context>, icon: &'static str, percent: f32, muted: b
     container.insert(
         Rectangle::new()
             .background(Fill::Solid(SETTINGS.colors.background.with_alpha(178)))
-            .border(Border::solid(
-                1.0,
-                SETTINGS.colors.foreground.with_alpha(26),
-            ))
-            .radius(BorderRadius::all(8.)),
+            .border(Border::new(1.0, SETTINGS.colors.foreground.with_alpha(26)))
+            .radius(8.),
     );
 
     // fixed width so the bar does not shift between icons
@@ -271,7 +268,7 @@ fn levels_widget(ui: Ui<'_, Context>, icon: &'static str, percent: f32, muted: b
         .insert(
             Rectangle::new()
                 .background(Fill::LinearGradient(LinearGradient::new(&stops)))
-                .radius(BorderRadius::all(2.)),
+                .radius(2.),
         );
 }
 
@@ -281,11 +278,8 @@ fn caps_widget(ui: Ui<'_, Context>, caps: bool) {
     container.insert(
         Rectangle::new()
             .background(Fill::Solid(SETTINGS.colors.background.with_alpha(178)))
-            .border(Border::solid(
-                1.0,
-                SETTINGS.colors.foreground.with_alpha(26),
-            ))
-            .radius(BorderRadius::all(8.)),
+            .border(Border::new(1.0, SETTINGS.colors.foreground.with_alpha(26)))
+            .radius(8.),
     );
 
     container.child().item(flex::item().grow()).ui().insert(

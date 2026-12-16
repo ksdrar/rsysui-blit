@@ -1,4 +1,4 @@
-use blit::{Corners, Sides};
+use blit::Sides;
 use blit_desktop::{
     Application, DesktopContext,
     layer::{
@@ -128,7 +128,7 @@ impl Application for App {
             container.insert(
                 Rectangle::new()
                     .background(SETTINGS.colors.primary_container)
-                    .radius(Corners::all(16.)),
+                    .radius(16.),
             );
 
             widgets::volume::build_widget(container.child().ui(), &state.volume);

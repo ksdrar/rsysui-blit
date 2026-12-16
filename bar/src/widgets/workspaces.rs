@@ -5,7 +5,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use blit::{Corners, Sides, Ui};
+use blit::{Sides, Ui};
 use blit_gui::{
     color::Color,
     rectangle::Rectangle,
@@ -30,7 +30,7 @@ pub fn build_widget(ui: Ui<'_, Context>, state: &WorkspacesState) {
     workspaces.insert(
         Rectangle::new()
             .background(SETTINGS.colors.primary_container)
-            .radius(Corners::all(16.)),
+            .radius(16.),
     );
 
     let mut ui = workspaces.child().ui();
@@ -79,7 +79,7 @@ pub fn build_widget(ui: Ui<'_, Context>, state: &WorkspacesState) {
                 } else {
                     Color::TRANSPARENT
                 }))
-                .radius(Corners::all(4.)),
+                .radius(4.),
         );
 
         container

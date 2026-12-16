@@ -6,7 +6,10 @@ use std::{
     },
 };
 
-use blit::{Constraints, KeyboardEvent, Sides, Size, Ui, input::Key};
+use blit::{
+    Constraints, KeyboardEvent, Sides, Ui,
+    input::{Key, Modifiers},
+};
 use blit_desktop::{
     Application, DesktopContext,
     layer::{
@@ -19,7 +22,7 @@ use blit_gui::{
     color::Color,
     image::{Image, ImageData, ImageFit, ImageHandle},
     rectangle::Rectangle,
-    style::{Border, BorderRadius, Fill},
+    style::{Border, Fill},
     text::{FontId, Text, TextOptions, TextOverflow, TextStyle, VerticalAlign},
 };
 use blit_gui_widget::text_input::{Edit, TextInput, TextInputState, default_keymap};
@@ -282,11 +285,8 @@ impl Application for App {
         container.insert(
             Rectangle::new()
                 .background(Fill::Solid(SETTINGS.colors.background.with_alpha(178)))
-                .border(Border::solid(
-                    1.0,
-                    SETTINGS.colors.foreground.with_alpha(26),
-                ))
-                .radius(BorderRadius::all(8.0)),
+                .border(Border::new(1.0, SETTINGS.colors.foreground.with_alpha(26)))
+                .radius(8.0),
         );
 
         self.update_input_region(&mut container, height);
@@ -771,7 +771,7 @@ fn find_entry(
 fn launcher_keymap(event: KeyboardEvent<'_>, multiline: bool) -> Option<Edit> {
     match event {
         KeyboardEvent::Key(key) => {
-            if key.modifiers.control()
+            if key.modifiers.contains(Modifiers::CONTROL)
                 && let Key::Character(c) = key.key
                 && matches!(c, 'f' | 'd' | '0'..='9')
             {
@@ -796,7 +796,7 @@ fn handle_key(event: KeyboardEvent<'_>) -> Option<Action> {
         return None;
     }
 
-    if key.modifiers.control() {
+    if key.modifiers.contains(Modifiers::CONTROL) {
         if let Key::Character(c) = key.key {
             return match c {
                 'f' => Some(Action::Combo('f')),
@@ -812,7 +812,7 @@ fn handle_key(event: KeyboardEvent<'_>) -> Option<Action> {
 
     match key.key {
         Key::ArrowUp => Some(Action::MoveUp),
-        Key::Tab if key.modifiers.shift() => Some(Action::MoveUp),
+        Key::Tab if key.modifiers.contains(Modifiers::SHIFT) => Some(Action::MoveUp),
         Key::ArrowDown | Key::Tab => Some(Action::MoveDown),
         Key::Escape => Some(Action::Quit),
         _ => None,
@@ -820,17 +820,11 @@ fn handle_key(event: KeyboardEvent<'_>) -> Option<Action> {
 }
 
 fn build_group(mut ui: Ui<'_, Context>, name: &str) {
-    ui.constrain(Constraints {
-        min: Size::new(0.0, 32.0),
-        max: Size::new(f32::INFINITY, 32.0),
-    });
+    ui.constrain(Constraints::new().height(32.0));
 
-    let mut ui = ui.layout(flex::row().align(Align::End)).pad(Sides {
-        top: 8.0,
-        right: 8.0,
-        bottom: 4.0,
-        left: 16.0,
-    });
+    let mut ui = ui
+        .layout(flex::row().align(Align::End))
+        .pad(Sides::new().top(8.0).right(8.0).bottom(4.0).left(16.0));
 
     ui.child().insert(
         Text::new(name).style(
@@ -857,10 +851,7 @@ fn build_entry(
     icons: &mut IconStore,
     scale: u32,
 ) -> Option<usize> {
-    ui.constrain(Constraints {
-        min: Size::new(0.0, 40.0),
-        max: Size::new(f32::INFINITY, 40.0),
-    });
+    ui.constrain(Constraints::new().height(40.0));
 
     let mut ui = ui
         .layout(flex::row().align(Align::Center))
@@ -894,7 +885,7 @@ fn build_entry(
         content.insert(
             Rectangle::new()
                 .background(Fill::Solid(SETTINGS.colors.foreground.with_alpha(alpha)))
-                .radius(BorderRadius::all(4.0)),
+                .radius(4.0),
         );
     }
 
@@ -929,7 +920,7 @@ fn build_entry(
                         .insert(
                             Rectangle::new()
                                 .background(Fill::Solid(SETTINGS.colors.foreground.with_alpha(97)))
-                                .radius(BorderRadius::all(5.0)),
+                                .radius(5.0),
                         );
                 }
             }
@@ -964,7 +955,7 @@ fn build_entry(
 
     hint.insert(
         Rectangle::new()
-            .border(Border::solid(
+            .border(Border::new(
                 1.0,
                 if visible {
                     SETTINGS.colors.foreground.with_alpha(48)
@@ -972,7 +963,7 @@ fn build_entry(
                     Color::TRANSPARENT
                 },
             ))
-            .radius(BorderRadius::all(4.0)),
+            .radius(4.0),
     );
 
     let label = format!("Ctrl + {number}");

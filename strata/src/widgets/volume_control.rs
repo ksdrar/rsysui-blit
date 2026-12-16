@@ -14,13 +14,13 @@ use blit_gui::{
     image::{Image, ImageData, ImageFit, ImageHandle},
     rectangle::Rectangle,
     shadow::Shadow,
-    style::{Border, BorderRadius, Fill},
+    style::{Border, Fill},
     text::{FontId, HorizontalAlign, Text, TextOptions, TextOverflow, TextStyle, VerticalAlign},
 };
 use blit_widget::{
     interact,
     layout::{Align, Justify, flex},
-    popover::{Popover, PopoverState},
+    popover::Popover,
 };
 use common::{
     audio::{self, wpctl},
@@ -503,8 +503,8 @@ pub fn build_widget(
     mut ui: Ui<'_, Context>,
     snapshot: &SoundSnapshot,
     icons: &mut HashMap<String, Option<ImageHandle>>,
-    input_picker: &mut PopoverState,
-    output_picker: &mut PopoverState,
+    input_picker: &mut bool,
+    output_picker: &mut bool,
     optimistic: &mut HashMap<u32, (f32, Instant)>,
     sound_actions: &Sender<SoundAction>,
 ) {
@@ -513,12 +513,9 @@ pub fn build_widget(
         .layer()
         .map(|layer| layer.scale().ceil().max(1.0) as u32)
         .unwrap_or(1);
-    let mut container = ui.layout(flex::column().align(Align::Stretch)).pad(Sides {
-        left: 8.,
-        top: 8.,
-        right: 8.,
-        bottom: 16.,
-    });
+    let mut container = ui
+        .layout(flex::column().align(Align::Stretch))
+        .pad(Sides::new().left(8.).top(8.).right(8.).bottom(16.));
 
     // claim presses on the panel that the mute icons and volume bars do not,
     // so only clicks on the bare background reach the root quit handler
@@ -527,11 +524,8 @@ pub fn build_widget(
     container.insert(
         Rectangle::new()
             .background(Fill::Solid(SETTINGS.colors.background))
-            .border(Border::solid(
-                1.0,
-                SETTINGS.colors.foreground.with_alpha(26),
-            ))
-            .radius(BorderRadius::all(8.)),
+            .border(Border::new(1.0, SETTINGS.colors.foreground.with_alpha(26)))
+            .radius(8.),
     );
 
     if let Some(device) = snapshot.default_source() {
@@ -595,7 +589,7 @@ fn hover_bg<L: blit::Layout<Context>>(container: &mut Container<'_, Context, L>,
     container.insert(
         Rectangle::new()
             .background(Fill::Solid(SETTINGS.colors.foreground.with_alpha(alpha)))
-            .radius(BorderRadius::all(4.)),
+            .radius(4.),
     );
 }
 
@@ -603,7 +597,7 @@ fn device_section<L: blit::Layout<Context>>(
     container: &mut Container<'_, Context, L>,
     device: &Device,
     icon: &str,
-    picker: &mut PopoverState,
+    picker: &mut bool,
     devices: &[Device],
     optimistic: &mut HashMap<u32, (f32, Instant)>,
     sound_actions: &Sender<SoundAction>,
@@ -636,7 +630,7 @@ fn device_section<L: blit::Layout<Context>>(
             let press = header.interact(interact::press());
 
             if press.activated {
-                picker.open = !picker.open;
+                *picker = !*picker;
             }
 
             if press.hovered {
@@ -646,67 +640,65 @@ fn device_section<L: blit::Layout<Context>>(
             // popup spans the panel's inner width (panel width minus its 8-unit
             // padding on both sides), centered on the panel: the trigger starts
             // a further 8 units right (header padding), hence the -8 x offset
-            Popover::new(picker)
+            let mut popover = Popover::new(picker)
                 .width(PANEL_WIDTH - 16.)
                 .x(-8.)
                 .y(6.)
-                .begin(header.child().item(flex::item().grow()).ui())
-                .trigger(|mut ui, _press, _open| {
-                    ui.insert(label(&device.name));
-                })
-                .content(|ui| {
-                    let mut list = ui
-                        .layout(flex::column().align(Align::Stretch).gap(4.))
+                .begin(header.child().item(flex::item().grow()).ui());
+            {
+                let mut trigger = popover.trigger();
+                trigger.ui.insert(label(&device.name));
+            }
+            if let Some(ui) = popover.content() {
+                let mut list = ui
+                    .layout(flex::column().align(Align::Stretch).gap(4.))
+                    .pad(Sides::all(8.));
+
+                for shadow in [
+                    Shadow::new(Color::rgba(0, 0, 0, 51))
+                        .radius(8.)
+                        .offset(blit::LogicalPoint::new(0., 3.))
+                        .blur(3.)
+                        .spread(-2.),
+                    Shadow::new(Color::rgba(0, 0, 0, 36))
+                        .radius(8.)
+                        .offset(blit::LogicalPoint::new(0., 3.))
+                        .blur(4.),
+                    Shadow::new(Color::rgba(0, 0, 0, 31))
+                        .radius(8.)
+                        .offset(blit::LogicalPoint::new(0., 1.))
+                        .blur(8.),
+                ] {
+                    list.insert(shadow);
+                }
+
+                list.insert(
+                    Rectangle::new()
+                        .background(Fill::Solid(SETTINGS.colors.background))
+                        .border(Border::new(1.0, SETTINGS.colors.foreground.with_alpha(26)))
+                        .radius(8.),
+                );
+
+                for option in devices {
+                    let mut row = list
+                        .child()
+                        .ui()
+                        .layout(flex::row().align(Align::Center).gap(8.))
                         .pad(Sides::all(8.));
 
-                    for shadow in [
-                        Shadow::new(Color::rgba(0, 0, 0, 51))
-                            .radius(BorderRadius::all(8.))
-                            .offset(blit::LogicalPoint::new(0., 3.))
-                            .blur(3.)
-                            .spread(-2.),
-                        Shadow::new(Color::rgba(0, 0, 0, 36))
-                            .radius(BorderRadius::all(8.))
-                            .offset(blit::LogicalPoint::new(0., 3.))
-                            .blur(4.),
-                        Shadow::new(Color::rgba(0, 0, 0, 31))
-                            .radius(BorderRadius::all(8.))
-                            .offset(blit::LogicalPoint::new(0., 1.))
-                            .blur(8.),
-                    ] {
-                        list.insert(shadow);
+                    let press = row.interact(interact::press());
+
+                    if press.hovered {
+                        hover_bg(&mut row, press.active);
                     }
 
-                    list.insert(
-                        Rectangle::new()
-                            .background(Fill::Solid(SETTINGS.colors.background))
-                            .border(Border::solid(
-                                1.0,
-                                SETTINGS.colors.foreground.with_alpha(26),
-                            ))
-                            .radius(BorderRadius::all(8.)),
-                    );
+                    row.child().insert(label(&option.name));
 
-                    for option in devices {
-                        let mut row = list
-                            .child()
-                            .ui()
-                            .layout(flex::row().align(Align::Center).gap(8.))
-                            .pad(Sides::all(8.));
-
-                        let press = row.interact(interact::press());
-
-                        if press.hovered {
-                            hover_bg(&mut row, press.active);
-                        }
-
-                        row.child().insert(label(&option.name));
-
-                        if press.clicked {
-                            chosen = Some(option.id);
-                        }
+                    if press.clicked {
+                        chosen = Some(option.id);
                     }
-                });
+                }
+            }
 
             header.child().insert(
                 Text::new("󰅀").style(
@@ -717,7 +709,7 @@ fn device_section<L: blit::Layout<Context>>(
             );
 
             if let Some(id) = chosen {
-                picker.open = false;
+                *picker = false;
                 _ = sound_actions.send(SoundAction::SetDefault(id));
             }
         }
@@ -752,12 +744,7 @@ fn stream_section<L: blit::Layout<Context>>(
             .child()
             .ui()
             .layout(flex::row().align(Align::Center).gap(8.))
-            .pad(Sides {
-                top: 8.,
-                right: 8.,
-                bottom: 0.,
-                left: 0.,
-            });
+            .pad(Sides::new().top(8.).right(8.));
 
         {
             let mut slot = row
@@ -791,7 +778,7 @@ fn stream_section<L: blit::Layout<Context>>(
                         .insert(
                             Rectangle::new()
                                 .background(Fill::Solid(SETTINGS.colors.foreground.with_alpha(47)))
-                                .radius(BorderRadius::all(12.)),
+                                .radius(12.),
                         );
                 }
             }
@@ -841,7 +828,7 @@ fn volume_row(
             container.insert(
                 Rectangle::new()
                     .background(Fill::Solid(SETTINGS.colors.foreground.with_alpha(alpha)))
-                    .radius(BorderRadius::all(20.)),
+                    .radius(20.),
             );
         }
 
@@ -939,11 +926,7 @@ fn volume_bar(
         container
             .child()
             .item(flex::item().grow().weight(percent.max(0.001)).height(4.))
-            .insert(
-                Rectangle::new()
-                    .background(Fill::Solid(accent))
-                    .radius(BorderRadius::all(2.)),
-            );
+            .insert(Rectangle::new().background(Fill::Solid(accent)).radius(2.));
     }
 
     container.child().item(flex::item().width(6.)).ui();
@@ -951,11 +934,7 @@ fn volume_bar(
     container
         .child()
         .item(flex::item().width(2.).height(16.))
-        .insert(
-            Rectangle::new()
-                .background(Fill::Solid(accent))
-                .radius(BorderRadius::all(4.)),
-        );
+        .insert(Rectangle::new().background(Fill::Solid(accent)).radius(4.));
 
     container.child().item(flex::item().width(6.)).ui();
 
@@ -968,11 +947,7 @@ fn volume_bar(
                     .weight((1. - percent).max(0.001))
                     .height(4.),
             )
-            .insert(
-                Rectangle::new()
-                    .background(Fill::Solid(track))
-                    .radius(BorderRadius::all(2.)),
-            );
+            .insert(Rectangle::new().background(Fill::Solid(track)).radius(2.));
     }
 
     pointer_fraction

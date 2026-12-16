@@ -7,7 +7,7 @@ use std::{
 use blit::{Sides, Ui};
 use blit_gui::{
     rectangle::Rectangle,
-    style::{BorderRadius, Fill},
+    style::Fill,
     text::{Text, TextOptions, TextStyle},
 };
 use blit_widget::{interact, layout::flex};
@@ -42,7 +42,7 @@ pub fn build_widget(ui: Ui<'_, Context>, state: &MicState) {
             } else {
                 SETTINGS.colors.primary_container
             }))
-            .radius(BorderRadius::all(16.)),
+            .radius(16.),
     );
 
     container.child().item(flex::item().height(32.)).insert(

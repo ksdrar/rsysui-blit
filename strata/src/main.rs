@@ -18,7 +18,6 @@ use blit_text_parley::parley::FontFamilyName;
 use blit_widget::{
     interact,
     layout::{Align, Justify, flex},
-    popover::PopoverState,
 };
 
 use crate::widgets::volume_control::{self, SoundAction};
@@ -76,8 +75,8 @@ fn main() {
 }
 
 struct App {
-    input_picker: PopoverState,
-    output_picker: PopoverState,
+    input_picker: bool,
+    output_picker: bool,
     sound_actions: Sender<SoundAction>,
     optimistic: HashMap<u32, (f32, Instant)>,
     icons: HashMap<String, Option<ImageHandle>>,
@@ -90,8 +89,8 @@ impl App {
         volume_control::start(proxy, receiver);
 
         Self {
-            input_picker: PopoverState::new(),
-            output_picker: PopoverState::new(),
+            input_picker: false,
+            output_picker: false,
             sound_actions,
             optimistic: HashMap::new(),
             icons: HashMap::new(),

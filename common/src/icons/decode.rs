@@ -7,8 +7,7 @@ use blit_gui::image::{ImageData, ImageFormat, ImagePixels};
 
 use super::Icon;
 
-static SVG_OPTIONS: LazyLock<resvg::usvg::Options<'static>> =
-    LazyLock::new(resvg::usvg::Options::default);
+static SVG_OPTIONS: LazyLock<resvg::usvg::Options> = LazyLock::new(resvg::usvg::Options::default);
 
 type TreeCell = Arc<OnceLock<Option<Arc<resvg::usvg::Tree>>>>;
 
@@ -51,7 +50,9 @@ fn svg_tree(path: &str) -> Option<Arc<resvg::usvg::Tree>> {
     cell.get_or_init(|| {
         let data = std::fs::read(path).ok()?;
 
-        resvg::usvg::Tree::from_data(&data, &SVG_OPTIONS)
+        let resolvers = resvg::usvg::Resolvers::default();
+
+        resvg::usvg::Tree::from_data(&data, &SVG_OPTIONS, &resolvers)
             .ok()
             .map(Arc::new)
     })

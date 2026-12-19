@@ -60,7 +60,7 @@ fn main() {
         output: OutputSelector::All,
         make_context: |_: &blit_desktop::layer::LayerOutput,
                        proxy: blit_desktop::EventLoopProxy<()>,
-                       _: blit_desktop::TaskScope<App>| {
+                       _: blit_desktop::TaskScope<_, App>| {
             let text = blit_text_parley::Backend::default();
             let text = text.font(
                 FontId::default(),

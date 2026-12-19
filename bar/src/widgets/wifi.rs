@@ -57,7 +57,7 @@ pub fn run_background_thread() {
 }
 
 fn read_status() -> WifiStatus {
-    let Some((iface, level)) = wireless_link() else {
+    let Some(iface) = wireless_iface() else {
         return WifiStatus::NoDevice;
     };
 
@@ -69,6 +69,7 @@ fn read_status() -> WifiStatus {
         return WifiStatus::Disconnected;
     }
 
+    let level = signal_level(&iface).unwrap_or(f32::NEG_INFINITY);
     let strength = match level {
         _ if level >= -59. => 4,
         _ if level >= -69. => 3,
@@ -80,19 +81,49 @@ fn read_status() -> WifiStatus {
     WifiStatus::Connected(strength)
 }
 
-/// the first wireless interface and its signal level in dBm, from /proc/net/wireless
-fn wireless_link() -> Option<(String, f32)> {
+/// a wireless interface from sysfs, preferring one that is up
+fn wireless_iface() -> Option<String> {
+    let mut interfaces: Vec<String> = std::fs::read_dir("/sys/class/net")
+        .ok()?
+        .flatten()
+        .filter_map(|entry| {
+            let name = entry.file_name().into_string().ok()?;
+            let uevent = std::fs::read_to_string(entry.path().join("uevent")).ok()?;
+
+            uevent
+                .lines()
+                .any(|line| line == "DEVTYPE=wlan")
+                .then_some(name)
+        })
+        .collect();
+
+    interfaces.sort_unstable();
+
+    interfaces
+        .iter()
+        .find(|iface| {
+            std::fs::read_to_string(format!("/sys/class/net/{iface}/operstate"))
+                .is_ok_and(|state| state.trim() == "up")
+        })
+        .cloned()
+        .or_else(|| interfaces.into_iter().next())
+}
+
+/// the interface's signal level in dBm, from /proc/net/wireless
+fn signal_level(iface: &str) -> Option<f32> {
     let wireless = std::fs::read_to_string("/proc/net/wireless").ok()?;
 
     wireless.lines().skip(2).find_map(|line| {
-        let (iface, stats) = line.split_once(':')?;
-        let level = stats
+        let (name, stats) = line.split_once(':')?;
+        if name.trim() != iface {
+            return None;
+        }
+
+        stats
             .split_whitespace()
             .nth(2)?
             .trim_end_matches('.')
             .parse()
-            .ok()?;
-
-        Some((iface.trim().to_string(), level))
+            .ok()
     })
 }

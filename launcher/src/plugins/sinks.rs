@@ -104,6 +104,7 @@ impl Plugin for SinksPlugin {
 
         Row {
             icon: None,
+            char_icon: None,
             icon_placeholder: false,
             monospace: false,
             label: format!(

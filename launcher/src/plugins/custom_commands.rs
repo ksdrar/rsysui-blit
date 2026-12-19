@@ -135,11 +135,20 @@ impl Plugin for CustomCommandsPlugin {
     fn row(&self, entry: Entry, icon_scale: usize) -> Row {
         let (command, _) = self.find_command_by_entry(entry);
 
+        let icon = command
+            .icon
+            .as_deref()
+            .and_then(|icon| icons::find(icon, 20, icon_scale));
+
+        let char_icon = if command.icon.is_some() {
+            None
+        } else {
+            command.char_icon.clone()
+        };
+
         Row {
-            icon: command
-                .icon
-                .as_deref()
-                .and_then(|icon| icons::find(icon, 20, icon_scale)),
+            icon,
+            char_icon,
             label: command.name.clone(),
             icon_placeholder: true,
             monospace: false,

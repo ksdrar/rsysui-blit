@@ -41,9 +41,9 @@ fn build_daemon(ui: Ui<'_, Context>, index: usize, daemon: &DaemonSettings, runn
     let bright = running != daemon.flip_colors;
 
     let label = if running {
-        &daemon.running_icon
+        &daemon.running_char_icon
     } else {
-        &daemon.stopped_icon
+        &daemon.stopped_char_icon
     };
 
     let mut container = ui

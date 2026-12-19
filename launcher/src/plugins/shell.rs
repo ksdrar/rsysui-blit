@@ -176,6 +176,7 @@ impl Plugin for ShellPlugin {
 
         Row {
             icon: None,
+            char_icon: None,
             label: command.clone(),
             icon_placeholder: false,
             monospace: true,

@@ -179,6 +179,7 @@ impl Plugin for ApplicationsPlugin {
 
         Row {
             icon,
+            char_icon: None,
             label: app.name.clone(),
             icon_placeholder: true,
             monospace: false,

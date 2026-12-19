@@ -48,6 +48,7 @@ impl Plugin for RinkPlugin {
     fn row(&self, _: Entry, _icon_scale: usize) -> Row {
         Row {
             icon: None,
+            char_icon: None,
             label: self.result.clone(),
             icon_placeholder: false,
             monospace: true,

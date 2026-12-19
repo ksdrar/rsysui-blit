@@ -47,6 +47,7 @@ pub enum ComboKey {
 
 pub struct Row {
     pub icon: Option<Arc<Icon>>,
+    pub char_icon: Option<String>,
     pub icon_placeholder: bool,
     pub label: String,
     pub monospace: bool,

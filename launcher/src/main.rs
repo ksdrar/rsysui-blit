@@ -896,7 +896,7 @@ fn build_entry(
             .layout(flex::row().align(Align::Center).gap(8.0))
             .pad(Sides::new().right(8.0));
 
-        if row.icon.is_some() || row.icon_placeholder {
+        if row.icon.is_some() || row.char_icon.is_some() || row.icon_placeholder {
             let mut slot = left
                 .child()
                 .item(flex::item().width(20.0).height(20.0))
@@ -907,22 +907,37 @@ fn build_entry(
                 .as_ref()
                 .and_then(|icon| icon_handle(&mut slot, icons, icon, icon_size));
 
-            match handle {
-                Some(handle) => {
-                    slot.insert(Image::new(handle).fit(ImageFit::Contain));
-                }
-                None => {
-                    let mut slot =
-                        slot.layout(flex::row().align(Align::Center).justify(Justify::Center));
+            if let Some(handle) = handle {
+                slot.insert(Image::new(handle).fit(ImageFit::Contain));
+            } else if let Some(char_icon) = &row.char_icon {
+                let mut slot =
+                    slot.layout(flex::row().align(Align::Center).justify(Justify::Center));
 
-                    slot.child()
-                        .item(flex::item().width(10.0).height(10.0))
-                        .insert(
-                            Rectangle::new()
-                                .background(Fill::Solid(SETTINGS.colors.foreground.with_alpha(97)))
-                                .radius(5.0),
-                        );
-                }
+                slot.insert(
+                    Text::new(char_icon)
+                        .style(
+                            TextStyle::new()
+                                .font(FontId(1))
+                                .size(20.0)
+                                .color(SETTINGS.colors.foreground),
+                        )
+                        .options(
+                            TextOptions::new()
+                                .horizontal_align(blit_gui::text::HorizontalAlign::Center)
+                                .vertical_align(VerticalAlign::Center),
+                        ),
+                );
+            } else {
+                let mut slot =
+                    slot.layout(flex::row().align(Align::Center).justify(Justify::Center));
+
+                slot.child()
+                    .item(flex::item().width(10.0).height(10.0))
+                    .insert(
+                        Rectangle::new()
+                            .background(Fill::Solid(SETTINGS.colors.foreground.with_alpha(97)))
+                            .radius(5.0),
+                    );
             }
         }
 

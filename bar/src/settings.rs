@@ -26,8 +26,8 @@ nestify::nest! {
         }>,
 
         pub daemons: Option<Vec<pub struct DaemonSettings {
-            pub running_icon: String,
-            pub stopped_icon: String,
+            pub running_char_icon: String,
+            pub stopped_char_icon: String,
             pub cmd: String,
             pub flip_colors: bool
         }>>,
@@ -110,15 +110,15 @@ fn init_settings() -> Settings {
             let mut daemons = Vec::new();
 
             for daemon_doc in daemons_doc {
-                let Some(running_icon) = daemon_doc
-                    .as_mapping_get("running_icon")
+                let Some(running_char_icon) = daemon_doc
+                    .as_mapping_get("running_char_icon")
                     .and_then(|it| it.as_str())
                 else {
                     continue;
                 };
 
-                let Some(stopped_icon) = daemon_doc
-                    .as_mapping_get("stopped_icon")
+                let Some(stopped_char_icon) = daemon_doc
+                    .as_mapping_get("stopped_char_icon")
                     .and_then(|it| it.as_str())
                 else {
                     continue;
@@ -129,8 +129,8 @@ fn init_settings() -> Settings {
                 };
 
                 daemons.push(DaemonSettings {
-                    running_icon: running_icon.into(),
-                    stopped_icon: stopped_icon.into(),
+                    running_char_icon: running_char_icon.into(),
+                    stopped_char_icon: stopped_char_icon.into(),
                     cmd: cmd.into(),
                     flip_colors: daemon_doc
                         .as_mapping_get("flip_colors")

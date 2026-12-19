@@ -23,6 +23,7 @@ nestify::nest! {
                 pub commands: Vec<pub struct CustomCommand {
                     pub name: String,
                     pub icon: Option<String>,
+                    pub char_icon: Option<String>,
                     pub exec: String,
                 }>
             }>
@@ -136,6 +137,10 @@ fn init_settings() -> Settings {
                     commands.push(CustomCommand {
                         icon: entry
                             .as_mapping_get("icon")
+                            .and_then(Yaml::as_str)
+                            .map(String::from),
+                        char_icon: entry
+                            .as_mapping_get("char_icon")
                             .and_then(Yaml::as_str)
                             .map(String::from),
                         name: name.into(),

@@ -7,7 +7,7 @@ use std::{
 };
 
 use blit::{
-    Constraints, KeyboardEvent, Sides, Ui,
+    Constraints, KeyRoute, KeyboardEvent, Sides, Ui,
     input::{Key, Modifiers},
 };
 use blit_desktop::{
@@ -248,7 +248,11 @@ impl Application for App {
     fn build(&mut self, ui: Ui<'_, Self::Context>) {
         let mut root = ui.layout(flex::column().align(Align::Center).justify(Justify::Start));
 
-        let action = root.interact(interact::keyboard(handle_key));
+        let action = root
+            .keyboard(KeyRoute::Global, |event: KeyboardEvent<'_>| {
+                handle_key(event).is_some()
+            })
+            .and_then(handle_key);
 
         self.apply_action(&mut root, action);
 
@@ -784,6 +788,7 @@ fn launcher_keymap(event: KeyboardEvent<'_>, multiline: bool) -> Option<Edit> {
             }
         }
         KeyboardEvent::Text(text) => default_keymap(KeyboardEvent::Text(text), multiline),
+        KeyboardEvent::Paste(text) => default_keymap(KeyboardEvent::Paste(text), multiline),
     }
 }
 

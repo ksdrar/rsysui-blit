@@ -4,7 +4,7 @@ use std::{
     time::Instant,
 };
 
-use blit::{KeyboardEvent, Sides, Ui, input::Key};
+use blit::{KeyRoute, KeyboardEvent, Sides, Ui, input::Key};
 use blit_desktop::{
     Application, DesktopContext,
     layer::{
@@ -110,7 +110,11 @@ impl Application for App {
             .layout(flex::column().align(Align::Start).justify(Justify::Start))
             .pad(Sides::new().top(48.).left(8.));
 
-        let quit_key = root.interact(interact::keyboard(handle_key));
+        let quit_key = root
+            .keyboard(KeyRoute::Global, |event: KeyboardEvent<'_>| {
+                handle_key(event).is_some()
+            })
+            .and_then(handle_key);
         let press = root.interact(interact::press());
 
         root.insert(Rectangle::new().background(Fill::Solid(Color::rgba(

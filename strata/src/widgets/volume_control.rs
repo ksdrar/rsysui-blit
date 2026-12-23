@@ -637,19 +637,28 @@ fn device_section<L: blit::Layout<Context>>(
                 hover_bg(&mut header, press.active);
             }
 
+            let anchor = {
+                let mut trigger = header.child().item(flex::item().grow()).ui();
+                let anchor = trigger.id();
+                let press = trigger.interact(interact::press());
+
+                if press.activated {
+                    *picker = !*picker;
+                }
+
+                trigger.insert(label(&device.name));
+                anchor
+            };
+
             // popup spans the panel's inner width (panel width minus its 8-unit
             // padding on both sides), centered on the panel: the trigger starts
             // a further 8 units right (header padding), hence the -8 x offset
-            let mut popover = Popover::new(picker)
+            if let Some(ui) = Popover::new(picker, anchor)
                 .width(PANEL_WIDTH - 16.)
                 .x(-8.)
                 .y(6.)
-                .begin(header.child().item(flex::item().grow()).ui());
+                .begin(header.child().ui())
             {
-                let mut trigger = popover.trigger();
-                trigger.ui.insert(label(&device.name));
-            }
-            if let Some(ui) = popover.content() {
                 let mut list = ui
                     .layout(flex::column().align(Align::Stretch).gap(4.))
                     .pad(Sides::all(8.));
@@ -885,8 +894,8 @@ fn volume_bar(
     // spacers plus half the thumb width on each side
     let pointer_fraction = press
         .contact
-        .and_then(|contact| container.contact_position(contact))
-        .and_then(|position| area.map(|area| (position, area)))
+        .and_then(|contact| container.contact(contact))
+        .and_then(|contact| area.map(|area| (contact.position, area)))
         .map(|(position, area)| {
             ((position.x - area.x - 7.) / (area.width - 14.).max(1.)).clamp(0., 1.)
         });
